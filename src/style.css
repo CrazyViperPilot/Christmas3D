@@ -158,6 +158,24 @@ h1 {
   min-height: 1.2em;
 }
 
+.crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 10px rgba(110, 243, 214, 0.85);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.crosshair.hidden {
+  display: none;
+}
+
 .desktop-hud {
   position: fixed;
   top: 1rem;
@@ -165,8 +183,9 @@ h1 {
   right: 1rem;
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.6rem;
   pointer-events: none;
   z-index: 5;
 }
@@ -175,13 +194,21 @@ h1 {
   display: none;
 }
 
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .hud-pill {
   pointer-events: auto;
-  padding: 0.55rem 1rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 999px;
-  background: rgba(7, 18, 38, 0.72);
-  border: 1px solid rgba(145, 224, 255, 0.3);
-  font-size: 0.85rem;
+  background: rgba(7, 18, 38, 0.76);
+  border: 1px solid rgba(145, 224, 255, 0.32);
+  font-size: 0.84rem;
   color: var(--text-soft);
   backdrop-filter: blur(6px);
 }
@@ -190,12 +217,42 @@ h1 {
   color: var(--gold);
 }
 
+.hud-score {
+  color: #ffffff;
+  font-weight: 800;
+  border-color: rgba(255, 209, 102, 0.55);
+}
+
 .hud-pill kbd {
   padding: 0.1rem 0.4rem;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
   font-size: 0.78rem;
+}
+
+.btn-pill {
+  pointer-events: auto;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(145, 224, 255, 0.35);
+  background: rgba(11, 29, 61, 0.82);
+  color: #f4f9ff;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-pill:hover {
+  transform: translateY(-1px);
+  background: rgba(22, 54, 104, 0.92);
+}
+
+.btn-turbo {
+  border-color: rgba(255, 209, 102, 0.6);
+  background: linear-gradient(135deg, rgba(255, 89, 100, 0.85), rgba(255, 159, 28, 0.85));
 }
 
 .btn-mini {

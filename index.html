@@ -12,15 +12,17 @@
   <body>
     <div id="app">
       <canvas id="scene-canvas"></canvas>
+      <div id="crosshair" class="crosshair hidden" aria-hidden="true"></div>
 
       <div id="overlay" class="overlay">
         <div class="card">
-          <div class="badge">Meta Quest 3 • WebXR</div>
+          <div class="badge">Meta Quest 3 • WebXR • Paket 2</div>
           <h1>Operation Nordpol</h1>
-          <p class="subtitle">Die frechen Eis-Kobolde</p>
+          <p class="subtitle">Zuckerstangen-Werfer &amp; Schneeball-Training</p>
           <p class="description">
-            Willkommen auf der verschneiten Lichtung am Nordpol! Schau dich um, entdecke den
-            Weihnachtsschlitten und mach dich bereit, die geklauten Geschenke zurückzuholen.
+            Schnapp dir den Zuckerstangen-Werfer und triff die weihnachtlichen Zielscheiben auf
+            der Lichtung! In VR mit dem Trigger schießen – am PC einfach klicken oder
+            <kbd>Leertaste</kbd> drücken.
           </p>
 
           <div class="actions">
@@ -28,7 +30,7 @@
               VR wird geprüft …
             </button>
             <button id="btn-desktop" class="btn btn-secondary">
-              Im Browser erkunden
+              Im Browser spielen
             </button>
           </div>
 
@@ -37,10 +39,26 @@
       </div>
 
       <div id="desktop-hud" class="desktop-hud hidden">
-        <div class="hud-pill">
-          <strong>Desktop-Vorschau</strong> • Maus ziehen zum Umschauen • <kbd>ESC</kbd> für Menü
+        <div class="hud-left">
+          <div class="hud-pill">
+            <strong>Klick / Leertaste</strong> werfen • <strong>Ziehen</strong> umsehen •
+            <kbd>T</kbd> Glitzer-Turbo • <kbd>ESC</kbd> Menü
+          </div>
+          <div id="hud-hits" class="hud-pill hud-score">Treffer: 0</div>
         </div>
-        <button id="btn-hud-vr" class="btn-mini hidden">In VR starten</button>
+
+        <div class="hud-right">
+          <button id="btn-difficulty" class="btn-pill" title="Schwierigkeit wechseln">
+            Schneeflocke (8 J.)
+          </button>
+          <button id="btn-hand" class="btn-pill" title="Werfer-Hand tauschen">
+            Werfer: Rechts
+          </button>
+          <button id="btn-turbo" class="btn-pill btn-turbo" title="Glitzer-Turbo testen">
+            Glitzer-Turbo
+          </button>
+          <button id="btn-hud-vr" class="btn-mini hidden">In VR starten</button>
+        </div>
       </div>
     </div>
 

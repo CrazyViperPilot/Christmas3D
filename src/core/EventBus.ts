@@ -2,6 +2,9 @@ export type GameEventMap = {
   'xr:session-start': { mode: 'vr' | 'ar' };
   'xr:session-end': void;
   'state:changed': { from: string; to: string };
+  'input:handedness-changed': { handedness: 'right' | 'left' };
+  'snowball:fired': { isTurbo: boolean };
+  'target:hit': { targetId: string; totalHits: number; worldX: number; worldY: number; worldZ: number };
   'goblin:hit': { goblinId: string; isGolden: boolean; worldX: number; worldY: number; worldZ: number };
   'gift:saved': { giftType: 'normal' | 'gold' | 'mega'; points: number; totalSaved: number };
   'combo:changed': { combo: number };

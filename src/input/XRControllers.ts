@@ -1,0 +1,249 @@
+import * as THREE from 'three';
+
+export type Handedness = 'right' | 'left';
+export type ControllerRole = 'launcher' | 'lasso';
+
+interface HapticActuatorLike {
+  pulse?: (value: number, duration: number) => Promise<boolean> | void;
+}
+
+type GamepadWithHaptics = {
+  hapticActuators?: readonly HapticActuatorLike[];
+};
+
+interface TrackedController {
+  index: number;
+  raySpace: THREE.XRTargetRaySpace;
+  gripSpace: THREE.XRGripSpace;
+  inputSource: XRInputSource | null;
+  handedness: Handedness | null;
+  triggerHeld: boolean;
+  squeezeHeld: boolean;
+  laserLine: THREE.Line;
+  mittenGroup: THREE.Group;
+}
+
+export interface XRControllerCallbacks {
+  onFireLauncher: (origin: THREE.Vector3, direction: THREE.Vector3) => void;
+  onLassoStart: () => void;
+  onLassoEnd: () => void;
+}
+
+/**
+ * Manages both Meta Quest 3 WebXR controllers:
+ * - Handedness detection & one-click left/right tool swapping
+ * - Cozy winter mitten visuals on the off-hand + aiming laser rays
+ * - Safe haptic vibration pulses
+ */
+export class XRControllers {
+  private readonly controllers: TrackedController[] = [];
+  private readonly callbacks: XRControllerCallbacks;
+  private handedness: Handedness = 'right';
+
+  private readonly tmpOrigin = new THREE.Vector3();
+  private readonly tmpDir = new THREE.Vector3();
+  private readonly tmpMatrix = new THREE.Matrix4();
+
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    playerRig: THREE.Group,
+    callbacks: XRControllerCallbacks
+  ) {
+    this.callbacks = callbacks;
+
+    for (let i = 0; i < 2; i++) {
+      const raySpace = renderer.xr.getController(i);
+      const gripSpace = renderer.xr.getControllerGrip(i);
+
+      const laserLine = this.createLaserLine(i === 0 ? 0x6ef3d6 : 0xffd166);
+      raySpace.add(laserLine);
+
+      const mittenGroup = this.createWinterMitten(i === 0 ? 0xe63946 : 0x38b6ff);
+      gripSpace.add(mittenGroup);
+
+      playerRig.add(raySpace);
+      playerRig.add(gripSpace);
+
+      const tracked: TrackedController = {
+        index: i,
+        raySpace,
+        gripSpace,
+        inputSource: null,
+        handedness: null,
+        triggerHeld: false,
+        squeezeHeld: false,
+        laserLine,
+        mittenGroup,
+      };
+
+      raySpace.addEventListener('connected', (event) => {
+        const source = (event as { data?: XRInputSource }).data ?? null;
+        tracked.inputSource = source;
+        if (source?.handedness === 'left' || source?.handedness === 'right') {
+          tracked.handedness = source.handedness;
+        } else {
+          tracked.handedness = i === 0 ? 'right' : 'left';
+        }
+        this.refreshLaserColors();
+      });
+
+      raySpace.addEventListener('disconnected', () => {
+        tracked.inputSource = null;
+        tracked.handedness = null;
+        tracked.triggerHeld = false;
+        tracked.squeezeHeld = false;
+      });
+
+      raySpace.addEventListener('selectstart', () => {
+        tracked.triggerHeld = true;
+        const role = this.getRoleForController(tracked);
+        if (role === 'launcher') {
+          const pose = this.getRayPose(tracked);
+          this.callbacks.onFireLauncher(pose.origin, pose.direction);
+        } else {
+          this.callbacks.onLassoStart();
+        }
+      });
+
+      raySpace.addEventListener('selectend', () => {
+        tracked.triggerHeld = false;
+        const role = this.getRoleForController(tracked);
+        if (role === 'lasso') {
+          this.callbacks.onLassoEnd();
+        }
+      });
+
+      raySpace.addEventListener('squeezestart', () => {
+        tracked.squeezeHeld = true;
+        if (this.getRoleForController(tracked) === 'lasso') {
+          this.callbacks.onLassoStart();
+        }
+      });
+
+      raySpace.addEventListener('squeezeend', () => {
+        tracked.squeezeHeld = false;
+        if (this.getRoleForController(tracked) === 'lasso') {
+          this.callbacks.onLassoEnd();
+        }
+      });
+
+      this.controllers.push(tracked);
+    }
+
+    this.refreshLaserColors();
+  }
+
+  public setHandedness(handedness: Handedness): void {
+    this.handedness = handedness;
+    this.refreshLaserColors();
+  }
+
+  public getHandedness(): Handedness {
+    return this.handedness;
+  }
+
+  public getControllerForRole(role: ControllerRole): THREE.XRTargetRaySpace | null {
+    const tracked = this.findTrackedByRole(role);
+    return tracked ? tracked.raySpace : null;
+  }
+
+  public isTriggerHeld(role: ControllerRole): boolean {
+    const tracked = this.findTrackedByRole(role);
+    return tracked ? tracked.triggerHeld : false;
+  }
+
+  public getPoseForRole(role: ControllerRole): { origin: THREE.Vector3; direction: THREE.Vector3 } | null {
+    const tracked = this.findTrackedByRole(role);
+    if (!tracked) return null;
+    return this.getRayPose(tracked);
+  }
+
+  public pulseHaptic(role: ControllerRole, intensity: number, durationMs: number): void {
+    const tracked = this.findTrackedByRole(role);
+    const gamepad = tracked?.inputSource?.gamepad as unknown as GamepadWithHaptics | undefined;
+    const actuator = gamepad?.hapticActuators?.[0];
+    if (actuator && typeof actuator.pulse === 'function') {
+      try {
+        void actuator.pulse(Math.min(1, Math.max(0, intensity)), durationMs);
+      } catch {
+        // Ignore browsers without haptic support
+      }
+    }
+  }
+
+  private getRoleForController(tracked: TrackedController): ControllerRole {
+    const hand = tracked.handedness ?? (tracked.index === 0 ? 'right' : 'left');
+    return hand === this.handedness ? 'launcher' : 'lasso';
+  }
+
+  private findTrackedByRole(role: ControllerRole): TrackedController | null {
+    // Prefer a connected controller matching the requested role
+    for (const c of this.controllers) {
+      if (c.inputSource && this.getRoleForController(c) === role) {
+        return c;
+      }
+    }
+    // Fallback to controller slot if not yet connected
+    for (const c of this.controllers) {
+      if (this.getRoleForController(c) === role) {
+        return c;
+      }
+    }
+    return this.controllers[0] ?? null;
+  }
+
+  private getRayPose(tracked: TrackedController): { origin: THREE.Vector3; direction: THREE.Vector3 } {
+    tracked.raySpace.updateWorldMatrix(true, false);
+    this.tmpOrigin.setFromMatrixPosition(tracked.raySpace.matrixWorld);
+    this.tmpMatrix.identity().extractRotation(tracked.raySpace.matrixWorld);
+    this.tmpDir.set(0, 0, -1).applyMatrix4(this.tmpMatrix).normalize();
+    return {
+      origin: this.tmpOrigin.clone(),
+      direction: this.tmpDir.clone(),
+    };
+  }
+
+  private refreshLaserColors(): void {
+    for (const c of this.controllers) {
+      const role = this.getRoleForController(c);
+      const mat = c.laserLine.material as THREE.LineBasicMaterial;
+      mat.color.setHex(role === 'launcher' ? 0x80f5ff : 0xffd166);
+      // Hide mitten on the launcher hand once the candy-cane launcher mesh sits there
+      c.mittenGroup.visible = role === 'lasso';
+    }
+  }
+
+  private createLaserLine(colorHex: number): THREE.Line {
+    const geometry = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, -0.04),
+      new THREE.Vector3(0, 0, -9.5),
+    ]);
+    const material = new THREE.LineBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.48,
+    });
+    return new THREE.Line(geometry, material);
+  }
+
+  private createWinterMitten(colorHex: number): THREE.Group {
+    const group = new THREE.Group();
+    const mittenMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.8 });
+    const fluffMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), mittenMat);
+    palm.scale.set(0.85, 0.72, 1.25);
+    group.add(palm);
+
+    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), mittenMat);
+    thumb.position.set(0.045, 0.01, -0.01);
+    group.add(thumb);
+
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.04, 10), fluffMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.z = 0.065;
+    group.add(cuff);
+
+    return group;
+  }
+}
