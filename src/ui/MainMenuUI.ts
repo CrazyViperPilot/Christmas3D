@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DifficultyId } from '../core/Config';
+import { i18n } from '../core/I18n';
 import { Handedness } from '../input/XRControllers';
 import { GameMode, PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
@@ -16,11 +17,11 @@ export interface MainMenuActions {
 }
 
 /**
- * Spatial 3D Main Menu floating in the winter clearing:
+ * Spatial 3D Main Menu floating in the winter clearing (German & Polish):
+ * - Instant 1-click DE/PL language switch directly in VR
  * - One-click player profile cards (with personal bests)
  * - Add / Rename player via 3D VRKeyboard
- * - Mode toggle (Solo Highscore vs. Sisters Team Sleigh)
- * - Difficulty (Schneeflocke 8 J. / Nordpol-Profi 10 J.), Left/Right hand & Sound toggles
+ * - Mode toggle (Solo vs. Sisters Team Sleigh), Difficulty, Hand & Sound toggles
  * - Live Top-5 Hall of Fame leaderboard per difficulty
  */
 export class MainMenuUI {
@@ -45,6 +46,7 @@ export class MainMenuUI {
     });
 
     this.panel.setRenderer(() => this.render());
+    i18n.onChange(() => this.panel.redraw());
   }
 
   public setHandedness(handedness: Handedness): void {
@@ -62,33 +64,50 @@ export class MainMenuUI {
   }
 
   private render(): void {
+    const t = i18n.t;
     const active = this.store.getActivePlayer();
     const diff = active.preferredDifficulty;
     const mode = this.store.getGameMode();
     const team = this.store.getTeamProgress();
 
-    this.panel.drawBackground(
-      'OPERATION NORDPOL',
-      'Wähle deinen Namen und rette die geklauten Geschenke!'
-    );
+    this.panel.drawBackground(t.appTitleUpper, t.menuSubtitle, 740);
 
     const ctx = this.panel.getContext();
 
-    // --- LEFT SECTION: Player Profiles (x: 50..740) ---
+    // Top-right 1-click German / Polish language switch directly inside VR!
+    this.panel.addButton(
+      'btn-lang-toggle',
+      1066,
+      38,
+      196,
+      54,
+      t.menuLanguageButton,
+      () => {
+        i18n.toggleLanguage();
+      },
+      {
+        bg: 'rgba(110, 243, 214, 0.2)',
+        hoverBg: 'rgba(110, 243, 214, 0.45)',
+        border: '#6ef3d6',
+        font: '800 22px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    // --- LEFT SECTION: Player Profiles (x: 58..758) ---
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#8ae9ff';
     ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('WER SPIELT JETZT?', 58, 168);
+    ctx.fillText(t.menuWhoPlays, 58, 168);
 
-    // Add & Rename buttons on top-right of player list
     this.panel.addButton(
       'btn-add-player',
       380,
       144,
       190,
       48,
-      '+ Neu',
+      t.menuNewPlayer,
       () => this.actions.onOpenNewPlayerKeyboard(),
       {
         bg: 'rgba(46, 196, 182, 0.35)',
@@ -105,7 +124,7 @@ export class MainMenuUI {
       144,
       176,
       48,
-      'Umbenennen',
+      t.menuRename,
       () => this.actions.onOpenRenameKeyboard(active),
       {
         bg: 'rgba(255, 255, 255, 0.12)',
@@ -137,7 +156,7 @@ export class MainMenuUI {
         y,
         cardW,
         cardH,
-        `${p.icon}  ${p.name}  (${best} Pkt)`,
+        `${p.icon}  ${p.name}  (${t.menuPlayerPoints(best)})`,
         () => {
           const picked = this.store.setActivePlayer(p.id);
           this.actions.onDifficultyChanged(picked.preferredDifficulty);
@@ -154,12 +173,12 @@ export class MainMenuUI {
       );
     }
 
-    // --- SETTINGS SECTION (below player grid) ---
+    // --- SETTINGS SECTION ---
     const settingsY = 472;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#8ae9ff';
     ctx.font = '800 24px system-ui, sans-serif';
-    ctx.fillText('EINSTELLUNGEN', 58, settingsY);
+    ctx.fillText(t.menuSettings, 58, settingsY);
 
     // Difficulty buttons
     this.panel.addButton(
@@ -168,7 +187,7 @@ export class MainMenuUI {
       settingsY + 24,
       342,
       62,
-      '❄️ Schneeflocke (8 J.)',
+      t.diffSnowflakeFull,
       () => {
         this.store.updatePlayer(active.id, { preferredDifficulty: 'snowflake' });
         this.actions.onDifficultyChanged('snowflake');
@@ -189,7 +208,7 @@ export class MainMenuUI {
       settingsY + 24,
       342,
       62,
-      '⭐ Nordpol-Profi (10 J.)',
+      t.diffProFull,
       () => {
         this.store.updatePlayer(active.id, { preferredDifficulty: 'pro' });
         this.actions.onDifficultyChanged('pro');
@@ -212,7 +231,7 @@ export class MainMenuUI {
       row2Y,
       174,
       62,
-      '🏆 Solo',
+      t.menuModeSolo,
       () => {
         this.store.setGameMode('solo');
         this.actions.onModeChanged('solo');
@@ -233,7 +252,7 @@ export class MainMenuUI {
       row2Y,
       204,
       62,
-      `🛷 Team ${team.giftsSaved}/${team.goal}`,
+      t.menuModeTeam(team.giftsSaved, team.goal),
       () => {
         this.store.setGameMode('team');
         this.actions.onModeChanged('team');
@@ -254,7 +273,7 @@ export class MainMenuUI {
       row2Y,
       148,
       62,
-      this.handedness === 'right' ? '✋ Rechts' : '🤚 Links',
+      this.handedness === 'right' ? t.menuHandRight : t.menuHandLeft,
       () => {
         this.handedness = this.actions.onToggleHandedness();
         this.panel.redraw();
@@ -273,7 +292,7 @@ export class MainMenuUI {
       row2Y,
       138,
       62,
-      this.muted ? '🔇 Aus' : '🔊 Ton',
+      this.muted ? t.menuSoundOff : t.menuSoundOn,
       () => {
         this.muted = this.actions.onToggleMute();
         this.panel.redraw();
@@ -286,7 +305,7 @@ export class MainMenuUI {
       }
     );
 
-    // --- RIGHT SECTION: Highscores / Team Box (x: 790..1262) ---
+    // --- RIGHT SECTION: Highscores / Team Box ---
     drawRoundedRect(ctx, 790, 144, 472, 492, 20);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
@@ -297,16 +316,14 @@ export class MainMenuUI {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd166';
     ctx.font = '800 26px system-ui, sans-serif';
-    const boardTitle =
-      diff === 'pro' ? '🏆 TOP 5 • NORDPOL-PROFI' : '🏆 TOP 5 • SCHNEEFLOCKE';
-    ctx.fillText(boardTitle, 1026, 184, 440);
+    ctx.fillText(t.menuTop5(i18n.getDifficultyUpper(diff)), 1026, 184, 440);
 
     const scores = this.store.getHighscores(diff, 5);
     if (scores.length === 0) {
       ctx.fillStyle = '#b9d4ee';
       ctx.font = '600 23px system-ui, sans-serif';
-      ctx.fillText('Noch keine Rekorde!', 1026, 300);
-      ctx.fillText('Starte die erste Runde!', 1026, 338);
+      ctx.fillText(t.menuNoRecords, 1026, 300);
+      ctx.fillText(t.menuStartFirstRound, 1026, 338);
     } else {
       const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
       for (let i = 0; i < scores.length; i++) {
@@ -328,13 +345,12 @@ export class MainMenuUI {
       }
     }
 
-    // Team Sleigh mini banner at bottom of right box
     if (mode === 'team') {
       const pct = Math.min(1, team.giftsSaved / Math.max(1, team.goal));
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ff8fab';
       ctx.font = '800 20px system-ui, sans-serif';
-      ctx.fillText(`Schwestern-Schlitten: ${team.giftsSaved} / ${team.goal}`, 816, 566);
+      ctx.fillText(t.menuTeamSleigh(team.giftsSaved, team.goal), 816, 566, 315);
 
       drawRoundedRect(ctx, 816, 586, 310, 22, 11);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
@@ -352,7 +368,7 @@ export class MainMenuUI {
           574,
           104,
           44,
-          'Neu',
+          t.menuTeamReset,
           () => {
             this.store.resetTeamSleigh();
             this.actions.onResetTeamSleigh();
@@ -375,7 +391,7 @@ export class MainMenuUI {
       676,
       900,
       98,
-      `▶   RUNDE STARTEN als ${active.icon} ${active.name}!`,
+      t.menuStartButton(active.icon, active.name),
       () => this.actions.onStartRound(),
       {
         bg: '#ff5964',

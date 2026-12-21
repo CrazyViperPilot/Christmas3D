@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { i18n } from '../core/I18n';
 import { RoundResult } from '../gameplay/ScoreManager';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
@@ -17,10 +18,7 @@ interface SummaryViewData {
 }
 
 /**
- * Spatial 3D Round Summary floating in the snowy clearing during Aurora Fireworks:
- * - Player name, joyful Award Medal, optional "NEUER REKORD!" ribbon
- * - 4 stat tiles + Sister Team Sleigh progress bar + Top-3 Highscores
- * - Prominent "Brille weitergeben an [Name]" Pass-and-Play button!
+ * Spatial 3D Round Summary floating in the snowy clearing during Aurora Fireworks (DE & PL).
  */
 export class RoundSummaryUI {
   public readonly panel: VRPanel;
@@ -43,6 +41,9 @@ export class RoundSummaryUI {
     });
     this.panel.setVisible(false);
     this.panel.setRenderer(() => this.render());
+    i18n.onChange(() => {
+      if (this.panel.isVisible()) this.panel.redraw();
+    });
   }
 
   public show(viewData: SummaryViewData): void {
@@ -56,8 +57,9 @@ export class RoundSummaryUI {
   }
 
   private render(): void {
+    const t = i18n.t;
     if (!this.data) {
-      this.panel.drawBackground('RUNDE GESCHAFFT!');
+      this.panel.drawBackground(t.summaryDoneTitle);
       return;
     }
 
@@ -74,24 +76,22 @@ export class RoundSummaryUI {
 
     const ctx = this.panel.getContext();
 
-    // New personal best golden badge
     if (isNewPersonalBest) {
-      drawRoundedRect(ctx, 350, 144, 580, 48, 24);
+      drawRoundedRect(ctx, 330, 144, 620, 48, 24);
       ctx.fillStyle = '#ffd166';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#071226';
       ctx.font = '900 26px system-ui, sans-serif';
-      ctx.fillText('★  NEUER PERSÖNLICHER REKORD!  ★', 640, 169);
+      ctx.fillText(t.summaryNewRecord, 640, 169, 590);
     }
 
-    // 4 Stat boxes on the left half
     const stats = [
-      { label: 'PUNKTE', value: `${result.score}`, color: '#ffd166' },
-      { label: 'GESCHENKE', value: `${result.giftsSaved}`, color: '#6ef3d6' },
-      { label: 'TREFFERQUOTE', value: `${result.accuracyPercent}%`, color: '#8ae9ff' },
-      { label: 'MAX-KOMBO', value: `x${Math.max(1, result.maxCombo)}`, color: '#ff8fab' },
+      { label: t.summaryPoints, value: `${result.score}`, color: '#ffd166' },
+      { label: t.summaryGifts, value: `${result.giftsSaved}`, color: '#6ef3d6' },
+      { label: t.summaryAccuracy, value: `${result.accuracyPercent}%`, color: '#8ae9ff' },
+      { label: t.summaryMaxCombo, value: `x${Math.max(1, result.maxCombo)}`, color: '#ff8fab' },
     ];
 
     for (let i = 0; i < stats.length; i++) {
@@ -110,14 +110,13 @@ export class RoundSummaryUI {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#b9d4ee';
       ctx.font = '700 22px system-ui, sans-serif';
-      ctx.fillText(stats[i].label, x + 145, y + 36);
+      ctx.fillText(stats[i].label, x + 145, y + 36, 260);
 
       ctx.fillStyle = stats[i].color;
       ctx.font = '900 54px system-ui, sans-serif';
       ctx.fillText(stats[i].value, x + 145, y + 86);
     }
 
-    // Team Sleigh Progress Banner if in Team Mode
     if (mode === 'team') {
       drawRoundedRect(ctx, 66, 512, 598, 96, 18);
       ctx.fillStyle = teamGoalReachedNow
@@ -132,8 +131,8 @@ export class RoundSummaryUI {
       ctx.fillStyle = '#ffffff';
       ctx.font = '800 25px system-ui, sans-serif';
       const bannerText = teamGoalReachedNow
-        ? `🎉 TEAM-SCHLITTEN VOLL! (${team.giftsSaved}/${team.goal}) 🎉`
-        : `🛷 Schwestern-Team-Schlitten: ${team.giftsSaved} / ${team.goal} Geschenke`;
+        ? t.summaryTeamFull(team.giftsSaved, team.goal)
+        : t.summaryTeamProgress(team.giftsSaved, team.goal);
       ctx.fillText(bannerText, 365, 545, 570);
 
       const pct = Math.min(1, team.giftsSaved / Math.max(1, team.goal));
@@ -147,7 +146,7 @@ export class RoundSummaryUI {
       }
     }
 
-    // Right side: Top-4 Highscore Leaderboard for this difficulty
+    // Right side: Top-4 Highscore Leaderboard
     drawRoundedRect(ctx, 700, 214, 514, 394, 20);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
@@ -158,8 +157,7 @@ export class RoundSummaryUI {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd166';
     ctx.font = '800 26px system-ui, sans-serif';
-    const diffLabel = result.difficulty === 'pro' ? 'NORDPOL-PROFI' : 'SCHNEEFLOCKE';
-    ctx.fillText(`🏆 BESTENLISTE • ${diffLabel}`, 957, 254, 480);
+    ctx.fillText(t.summaryLeaderboard(i18n.getDifficultyUpper(result.difficulty)), 957, 254, 480);
 
     const top = this.store.getHighscores(result.difficulty, 4);
     const medals = ['🥇', '🥈', '🥉', '4.'];
@@ -193,7 +191,7 @@ export class RoundSummaryUI {
         btnY,
         520,
         96,
-        `🥽 Brille weitergeben → ${nextPlayer.icon} ${nextPlayer.name}`,
+        t.summaryPassHeadset(nextPlayer.icon, nextPlayer.name),
         () => this.actions.onPassToNextPlayer(nextPlayer),
         {
           bg: '#2ec4b6',
@@ -211,7 +209,7 @@ export class RoundSummaryUI {
         btnY,
         300,
         96,
-        '🔄 Nochmal',
+        t.summaryReplayShort,
         () => this.actions.onReplaySamePlayer(),
         {
           bg: '#ff5964',
@@ -227,7 +225,7 @@ export class RoundSummaryUI {
         btnY,
         280,
         96,
-        '🏠 Hauptmenü',
+        t.summaryMainMenu,
         () => this.actions.onBackToMenu(),
         {
           bg: 'rgba(255, 255, 255, 0.14)',
@@ -243,7 +241,7 @@ export class RoundSummaryUI {
         btnY,
         440,
         96,
-        '🔄 Nochmal spielen',
+        t.summaryReplayLong,
         () => this.actions.onReplaySamePlayer(),
         {
           bg: '#ff5964',
@@ -258,7 +256,7 @@ export class RoundSummaryUI {
         btnY,
         440,
         96,
-        '🏠 Hauptmenü / Neuer Name',
+        t.summaryMainMenuOrNew,
         () => this.actions.onBackToMenu(),
         {
           bg: 'rgba(255, 255, 255, 0.14)',

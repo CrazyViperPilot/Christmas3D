@@ -16,10 +16,15 @@
 
       <div id="overlay" class="overlay">
         <div class="card card-wide">
-          <div class="badge">Meta Quest 3 • WebXR • Pass-and-Play</div>
-          <h1>Operation Nordpol</h1>
-          <p class="subtitle">Die frechen Eis-Kobolde</p>
-          <p class="description">
+          <div class="lang-switcher" role="group" aria-label="Sprache / Język">
+            <button id="btn-lang-de" type="button" class="lang-btn active">🇩🇪 Deutsch</button>
+            <button id="btn-lang-pl" type="button" class="lang-btn">🇵🇱 Polski</button>
+          </div>
+
+          <div id="landing-badge" class="badge">Meta Quest 3 • WebXR • Pass-and-Play</div>
+          <h1 id="landing-title">Operation Nordpol</h1>
+          <p id="landing-subtitle" class="subtitle">Die frechen Eis-Kobolde</p>
+          <p id="landing-desc" class="description">
             Legt hier schnell eure Namen an (oder direkt in VR mit der 3D-Tastatur) und wechselt
             euch Runde für Runde auf der Meta Quest 3 ab!
           </p>
@@ -34,7 +39,7 @@
                 placeholder="Neuer Name (z. B. Mia, Lena …)"
                 autocomplete="off"
               />
-              <button type="submit" class="btn-add">+ Hinzufügen</button>
+              <button id="btn-prep-add" type="submit" class="btn-add">+ Hinzufügen</button>
             </form>
           </div>
 
@@ -64,13 +69,16 @@
         </div>
 
         <div class="hud-right">
-          <button id="btn-mute" class="btn-pill" title="Ton an/aus (Taste M)">
+          <button id="btn-lang-hud" class="btn-pill" title="Sprache wechseln / Zmień język">
+            🇩🇪 DE / 🇵🇱 PL
+          </button>
+          <button id="btn-mute" class="btn-pill" title="Ton an/aus (M)">
             🔊 Ton
           </button>
-          <button id="btn-menu-3d" class="btn-pill" title="Zurück zum 3D-Hauptmenü">
+          <button id="btn-menu-3d" class="btn-pill" title="3D-Hauptmenü">
             3D-Menü
           </button>
-          <button id="btn-boss" class="btn-pill btn-turbo hidden" title="Direkt zum Boss-Finale (Taste B)">
+          <button id="btn-boss" class="btn-pill btn-turbo hidden" title="Boss-Finale (B)">
             Boss-Finale (B)
           </button>
           <button id="btn-hud-vr" class="btn-mini hidden">In VR starten</button>

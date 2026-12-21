@@ -1,5 +1,6 @@
 import { DIFFICULTIES, DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
+import { i18n } from '../core/I18n';
 
 export interface AwardBadge {
   id: string;
@@ -160,52 +161,53 @@ export class ScoreManager {
   }
 
   private pickFunAward(accuracyPercent: number): AwardBadge {
+    const t = i18n.t;
     if (this.bossDefeated && this.megaGiftSaved) {
       return {
         id: 'boss-champion',
-        title: 'Nordpol-Heldin',
-        description: 'Riesen-Schneemann besiegt & Mega-Geschenk gerettet!',
+        title: t.awardBossChampTitle,
+        description: t.awardBossChampDesc,
       };
     }
     if (this.bossDefeated) {
       return {
         id: 'boss-slayer',
-        title: 'Schneemann-Bezwingerin',
-        description: 'Den Riesen-Schneemann in Schneeflocken zerlegt!',
+        title: t.awardBossSlayerTitle,
+        description: t.awardBossSlayerDesc,
       };
     }
     if (this.goldenGiftsSaved >= 2) {
       return {
         id: 'gold-finder',
-        title: 'Gold-Spürnase',
-        description: 'Besonders viele funkelnde Gold-Geschenke geschnappt!',
+        title: t.awardGoldFinderTitle,
+        description: t.awardGoldFinderDesc,
       };
     }
     if (this.maxCombo >= 6) {
       return {
         id: 'combo-star',
-        title: 'Glitzer-Kombo-Star',
-        description: `Wahnsinnige ${this.maxCombo}er-Trefferserie hingelegt!`,
+        title: t.awardComboStarTitle,
+        description: t.awardComboStarDesc(this.maxCombo),
       };
     }
     if (this.giftsSaved >= 8) {
       return {
         id: 'lasso-queen',
-        title: 'Lasso-Königin',
-        description: 'Blitzschnell den Weihnachtsschlitten vollgeladen!',
+        title: t.awardLassoQueenTitle,
+        description: t.awardLassoQueenDesc,
       };
     }
     if (accuracyPercent >= 65 && this.goblinsHit >= 4) {
       return {
         id: 'snowball-ace',
-        title: 'Schneeball-Ass',
-        description: 'Zielsicher wie eine echte Nordpol-Meisterin!',
+        title: t.awardSnowballAceTitle,
+        description: t.awardSnowballAceDesc,
       };
     }
     return {
       id: 'christmas-rescuer',
-      title: 'Weihnachts-Retterin',
-      description: 'Tapfer gegen die frechen Eis-Kobolde gekämpft!',
+      title: t.awardRescuerTitle,
+      description: t.awardRescuerDesc,
     };
   }
 }

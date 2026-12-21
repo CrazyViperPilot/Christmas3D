@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIFFICULTIES } from '../core/Config';
+import { i18n } from '../core/I18n';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
@@ -9,8 +9,7 @@ export interface PassHeadsetActions {
 }
 
 /**
- * Cheerful Pass-and-Play handover screen designed for sharing one Meta Quest 3
- * between two sisters (or the whole family!).
+ * Cheerful Pass-and-Play handover screen designed for sharing one Meta Quest 3 (DE & PL).
  */
 export class PassHeadsetUI {
   public readonly panel: VRPanel;
@@ -33,6 +32,9 @@ export class PassHeadsetUI {
     });
     this.panel.setVisible(false);
     this.panel.setRenderer(() => this.render());
+    i18n.onChange(() => {
+      if (this.panel.isVisible()) this.panel.redraw();
+    });
   }
 
   public show(nextPlayer: PlayerProfile): void {
@@ -46,19 +48,16 @@ export class PassHeadsetUI {
   }
 
   private render(): void {
+    const t = i18n.t;
     const p = this.nextPlayer ?? this.store.getNextPlayer();
-    const diffCfg = DIFFICULTIES[p.preferredDifficulty];
+    const diffLabel = i18n.getDifficultyShort(p.preferredDifficulty);
     const mode = this.store.getGameMode();
     const team = this.store.getTeamProgress();
 
-    this.panel.drawBackground(
-      '🥽  BRILLE WEITERGEBEN!',
-      'Setz die Meta Quest 3 vorsichtig ab und gib sie weiter!'
-    );
+    this.panel.drawBackground(t.passTitle, t.passSubtitle);
 
     const ctx = this.panel.getContext();
 
-    // Giant glowing avatar & name spotlight card
     drawRoundedRect(ctx, 180, 176, 840, 270, 28);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fill();
@@ -74,24 +73,23 @@ export class PassHeadsetUI {
 
     ctx.font = '900 58px system-ui, sans-serif';
     ctx.fillStyle = p.color;
-    ctx.fillText(`${p.name} ist dran!`, 600, 344, 780);
+    ctx.fillText(t.passYourTurn(p.name), 600, 344, 780);
 
     ctx.font = '700 26px system-ui, sans-serif';
     ctx.fillStyle = '#b9d4ee';
     const subInfo =
       mode === 'team'
-        ? `${diffCfg.label}  •  Team-Schlitten: ${team.giftsSaved}/${team.goal} Geschenke`
-        : `${diffCfg.label}  •  Rekord: ${this.store.getPersonalBest(p, p.preferredDifficulty)} Punkte`;
+        ? t.passTeamMeta(diffLabel, team.giftsSaved, team.goal)
+        : t.passSoloMeta(diffLabel, this.store.getPersonalBest(p, p.preferredDifficulty));
     ctx.fillText(subInfo, 600, 408, 780);
 
-    // Big confirmation CTA for the next sister
     this.panel.addButton(
       'btn-confirm-pass',
       170,
       490,
       860,
       104,
-      `▶   Ich bin ${p.name} – Los geht's!`,
+      t.passConfirmBtn(p.name),
       () => this.actions.onConfirmNextPlayer(p),
       {
         bg: '#2ec4b6',
@@ -109,7 +107,7 @@ export class PassHeadsetUI {
       620,
       460,
       68,
-      'Andere Spielerin wählen',
+      t.passOtherPlayerBtn,
       () => this.actions.onChooseOtherPlayer(),
       {
         bg: 'rgba(255, 255, 255, 0.12)',

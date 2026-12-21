@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { i18n } from '../core/I18n';
 import { PLAYER_COLORS, PLAYER_ICONS } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
@@ -8,20 +9,27 @@ export interface VRKeyboardResult {
   color: string;
 }
 
-const ROWS: string[][] = [
+const DE_ROWS: string[][] = [
   ['Q', 'W', 'E', 'R', 'T', 'Z', 'U', 'I', 'O', 'P', 'Ü'],
   ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ö', 'Ä'],
   ['Y', 'X', 'C', 'V', 'B', 'N', 'M', '⌫'],
 ];
 
+const PL_ROWS: string[][] = [
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'Ó'],
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ł', 'Ń'],
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'Ą', 'Ć', 'Ę', '⌫'],
+  ['Ś', 'Ź', 'Ż'],
+];
+
 /**
- * Kid-friendly 3D German QWERTZ VR Keyboard allowing players to enter or edit
- * their own name, icon, and favorite color directly inside Meta Quest 3 VR!
+ * Kid-friendly 3D VR Keyboard supporting both German (QWERTZ + ÄÖÜ)
+ * and Polish (QWERTY + ĄĆĘŁŃÓŚŹŻ) character layouts!
  */
 export class VRKeyboard {
   public readonly panel: VRPanel;
 
-  private title = 'Neue Spielerin anlegen';
+  private title = '';
   private text = '';
   private selectedIcon: string = PLAYER_ICONS[0];
   private selectedColor: string = PLAYER_COLORS[0];
@@ -32,15 +40,18 @@ export class VRKeyboard {
     this.panel = new VRPanel({
       name: 'VRKeyboardPanel',
       widthMeters: 2.15,
-      heightMeters: 1.32,
+      heightMeters: 1.36,
       canvasWidth: 1280,
-      canvasHeight: 790,
+      canvasHeight: 816,
       position: new THREE.Vector3(0, 1.48, -2.05),
     });
     this.panel.setVisible(false);
     this.panel.setRenderer(() => this.render());
+    i18n.onChange(() => {
+      if (this.panel.isVisible()) this.panel.redraw();
+    });
 
-    // Convenience: allow real physical keyboard typing while testing in Desktop browser!
+    // Convenience: allow real physical keyboard typing (DE + PL letters) on Desktop!
     window.addEventListener('keydown', (e) => {
       if (!this.panel.isVisible()) return;
       if (e.key === 'Backspace') {
@@ -53,7 +64,10 @@ export class VRKeyboard {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         this.cancel();
-      } else if (e.key.length === 1 && /^[a-zA-ZäöüÄÖÜß0-9 -]$/.test(e.key)) {
+      } else if (
+        e.key.length === 1 &&
+        /^[a-zA-ZäöüÄÖÜßąćęłńóśźżĄĆĘŁŃÓŚŹŻ0-9 -]$/.test(e.key)
+      ) {
         if (this.text.length < 14) {
           this.appendChar(e.key);
         }
@@ -85,7 +99,6 @@ export class VRKeyboard {
 
   private appendChar(ch: string): void {
     if (this.text.length >= 14) return;
-    // Automatically capitalize first letter & letters after a space for tidy names!
     const shouldUpper = this.text.length === 0 || this.text.endsWith(' ');
     this.text += shouldUpper ? ch.toUpperCase() : ch.toLowerCase();
     this.panel.redraw();
@@ -108,11 +121,15 @@ export class VRKeyboard {
   }
 
   private render(): void {
-    this.panel.drawBackground(this.title, 'Tippe deinen Namen mit dem Laser ein!');
+    const t = i18n.t;
+    const isPolish = i18n.language === 'pl';
+    const rows = isPolish ? PL_ROWS : DE_ROWS;
+
+    this.panel.drawBackground(this.title || t.kbNewTitle, t.kbSubtitle);
     const ctx = this.panel.getContext();
 
     // Name input preview box
-    drawRoundedRect(ctx, 210, 148, 860, 82, 18);
+    drawRoundedRect(ctx, 210, 144, 860, 78, 18);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.fill();
     ctx.strokeStyle = this.selectedColor;
@@ -121,11 +138,13 @@ export class VRKeyboard {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 44px system-ui, sans-serif';
+    ctx.font = '800 42px system-ui, sans-serif';
     ctx.fillStyle = this.text.length > 0 ? '#ffffff' : 'rgba(185, 212, 238, 0.55)';
     const display =
-      this.text.length > 0 ? `${this.selectedIcon}  ${this.text}_` : `${this.selectedIcon}  Name eingeben …`;
-    ctx.fillText(display, 640, 190, 820);
+      this.text.length > 0
+        ? `${this.selectedIcon}  ${this.text}_`
+        : `${this.selectedIcon}  ${t.kbPlaceholder}`;
+    ctx.fillText(display, 640, 184, 820);
 
     // Icon & Color picker strip
     const iconStartX = 110;
@@ -134,9 +153,9 @@ export class VRKeyboard {
       this.panel.addButton(
         `icon-${i}`,
         iconStartX + i * 82,
-        248,
+        240,
         72,
-        58,
+        54,
         icon,
         () => {
           this.selectedIcon = icon;
@@ -146,7 +165,7 @@ export class VRKeyboard {
           bg: 'rgba(255, 255, 255, 0.1)',
           hoverBg: 'rgba(255, 255, 255, 0.24)',
           active: this.selectedIcon === icon,
-          font: '700 32px system-ui, sans-serif',
+          font: '700 30px system-ui, sans-serif',
           radius: 14,
         }
       );
@@ -158,9 +177,9 @@ export class VRKeyboard {
       this.panel.addButton(
         `color-${i}`,
         colorStartX + i * 82,
-        248,
+        240,
         72,
-        58,
+        54,
         this.selectedColor === col ? '✓' : '',
         () => {
           this.selectedColor = col;
@@ -171,20 +190,20 @@ export class VRKeyboard {
           hoverBg: col,
           active: this.selectedColor === col,
           textColor: '#071226',
-          font: '900 30px system-ui, sans-serif',
+          font: '900 28px system-ui, sans-serif',
           radius: 14,
         }
       );
     }
 
-    // German QWERTZ keys
+    // Keyboard rows (3 rows for DE, 4 compact rows for PL with Polish diacritics)
     const keyW = 92;
-    const keyH = 74;
-    const gap = 12;
-    const startY = 330;
+    const keyH = isPolish ? 64 : 74;
+    const gap = 11;
+    const startY = 316;
 
-    for (let r = 0; r < ROWS.length; r++) {
-      const row = ROWS[r];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
       const totalRowWidth = row.length * keyW + (row.length - 1) * gap;
       const startX = (1280 - totalRowWidth) / 2;
       const y = startY + r * (keyH + gap);
@@ -192,7 +211,7 @@ export class VRKeyboard {
       for (let c = 0; c < row.length; c++) {
         const key = row[c];
         const isBackspace = key === '⌫';
-        const w = isBackspace ? 130 : keyW;
+        const w = isBackspace && !isPolish ? 130 : keyW;
         const x = startX + c * (keyW + gap);
 
         this.panel.addButton(
@@ -213,22 +232,22 @@ export class VRKeyboard {
           {
             bg: isBackspace ? 'rgba(239, 71, 111, 0.65)' : 'rgba(255, 255, 255, 0.14)',
             hoverBg: isBackspace ? '#ef476f' : '#2a5a9e',
-            font: '800 32px system-ui, sans-serif',
+            font: '800 30px system-ui, sans-serif',
             radius: 14,
           }
         );
       }
     }
 
-    // Bottom action row: Abbrechen | Leertaste | Löschen | Speichern
-    const actionY = 610;
+    // Bottom action row
+    const actionY = 674;
     this.panel.addButton(
       'btn-cancel',
       110,
       actionY,
       230,
-      82,
-      'Abbrechen',
+      78,
+      t.kbCancel,
       () => this.cancel(),
       {
         bg: 'rgba(255, 255, 255, 0.14)',
@@ -242,8 +261,8 @@ export class VRKeyboard {
       360,
       actionY,
       320,
-      82,
-      'Leertaste',
+      78,
+      t.kbSpace,
       () => this.appendChar(' '),
       {
         bg: 'rgba(255, 255, 255, 0.14)',
@@ -257,8 +276,8 @@ export class VRKeyboard {
       700,
       actionY,
       190,
-      82,
-      'Leeren',
+      78,
+      t.kbClear,
       () => {
         this.text = '';
         this.panel.redraw();
@@ -276,8 +295,8 @@ export class VRKeyboard {
       910,
       actionY,
       260,
-      82,
-      'Speichern ✓',
+      78,
+      t.kbSave,
       () => this.submit(),
       {
         bg: canSave ? '#2ec4b6' : 'rgba(46, 196, 182, 0.28)',

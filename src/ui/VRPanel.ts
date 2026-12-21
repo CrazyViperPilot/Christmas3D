@@ -171,7 +171,7 @@ export class VRPanel {
     this.texture.needsUpdate = true;
   }
 
-  public drawBackground(title: string, subtitle?: string): void {
+  public drawBackground(title: string, subtitle?: string, titleMaxWidth?: number): void {
     const ctx = this.ctx;
     const w = this.canvasWidth;
     const h = this.canvasHeight;
@@ -192,8 +192,8 @@ export class VRPanel {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 48px system-ui, sans-serif';
-    ctx.fillText(title, w / 2, 66, w - 80);
+    ctx.font = titleMaxWidth ? '800 44px system-ui, sans-serif' : '800 48px system-ui, sans-serif';
+    ctx.fillText(title, w / 2, 66, titleMaxWidth ?? w - 80);
 
     if (subtitle) {
       ctx.fillStyle = '#ffd166';

@@ -5,6 +5,7 @@ Ein buntes **WebXR-3D-Weihnachtsspiel** für die **Meta Quest 3** (mit Three.js 
 ---
 
 ## 🎄 Highlights
+- **Zweisprachig (Deutsch & Polnisch):** Alle Menüs, Auszeichnungen, 3D-Tafeln und die 3D-VR-Tastatur (inkl. `Ä Ö Ü` sowie `Ą Ć Ę Ł Ń Ó Ś Ź Ż`) lassen sich per 1 Klick auf der Startseite und direkt in VR zwischen **🇩🇪 Deutsch** und **🇵🇱 Polski** umschalten.
 - **Direkt im Meta-Quest-3-Browser spielbar** – keine App-Installation, kein Kabel, kein Entwicklerkonto nötig.
 - **Zwei Werkzeuge in den Händen (Linkshänder-Tausch per 1 Klick):**
   - **Zuckerstangen-Werfer:** Glitzer-Schneebälle mit kindgerechter Zielhilfe & buntem **Glitzer-Turbo** bei Gold-Geschenken.

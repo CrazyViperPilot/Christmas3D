@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { DifficultyId } from './core/Config';
 import { Engine } from './core/Engine';
 import { EventBus } from './core/EventBus';
+import { i18n } from './core/I18n';
 import { StateMachine } from './core/StateMachine';
 import { InputManager } from './input/InputManager';
 import { AudioManager } from './audio/AudioManager';
@@ -31,9 +32,16 @@ async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement | null;
   const crosshair = document.getElementById('crosshair') as HTMLDivElement | null;
   const overlay = document.getElementById('overlay') as HTMLDivElement | null;
+  const btnLangDE = document.getElementById('btn-lang-de') as HTMLButtonElement | null;
+  const btnLangPL = document.getElementById('btn-lang-pl') as HTMLButtonElement | null;
+  const landingBadge = document.getElementById('landing-badge') as HTMLDivElement | null;
+  const landingTitle = document.getElementById('landing-title') as HTMLHeadingElement | null;
+  const landingSubtitle = document.getElementById('landing-subtitle') as HTMLParagraphElement | null;
+  const landingDesc = document.getElementById('landing-desc') as HTMLParagraphElement | null;
   const prepProfilesEl = document.getElementById('prep-profiles') as HTMLDivElement | null;
   const prepAddForm = document.getElementById('prep-add-form') as HTMLFormElement | null;
   const prepNameInput = document.getElementById('prep-name-input') as HTMLInputElement | null;
+  const btnPrepAdd = document.getElementById('btn-prep-add') as HTMLButtonElement | null;
 
   const desktopHud = document.getElementById('desktop-hud') as HTMLDivElement | null;
   const hudPlayer = document.getElementById('hud-player') as HTMLDivElement | null;
@@ -43,6 +51,7 @@ async function bootstrap(): Promise<void> {
   const btnAR = document.getElementById('btn-ar') as HTMLButtonElement | null;
   const btnHudVR = document.getElementById('btn-hud-vr') as HTMLButtonElement | null;
   const btnDesktop = document.getElementById('btn-desktop') as HTMLButtonElement | null;
+  const btnLangHud = document.getElementById('btn-lang-hud') as HTMLButtonElement | null;
   const btnMute = document.getElementById('btn-mute') as HTMLButtonElement | null;
   const btnMenu3D = document.getElementById('btn-menu-3d') as HTMLButtonElement | null;
   const btnBoss = document.getElementById('btn-boss') as HTMLButtonElement | null;
@@ -52,9 +61,16 @@ async function bootstrap(): Promise<void> {
     !canvas ||
     !crosshair ||
     !overlay ||
+    !btnLangDE ||
+    !btnLangPL ||
+    !landingBadge ||
+    !landingTitle ||
+    !landingSubtitle ||
+    !landingDesc ||
     !prepProfilesEl ||
     !prepAddForm ||
     !prepNameInput ||
+    !btnPrepAdd ||
     !desktopHud ||
     !hudPlayer ||
     !hudPhase ||
@@ -63,6 +79,7 @@ async function bootstrap(): Promise<void> {
     !btnAR ||
     !btnHudVR ||
     !btnDesktop ||
+    !btnLangHud ||
     !btnMute ||
     !btnMenu3D ||
     !btnBoss ||
@@ -76,11 +93,11 @@ async function bootstrap(): Promise<void> {
   const engine = new Engine(canvas, bus);
   const store = new ProfileStore();
 
-  // Paket 7: Procedural Web Audio synthesizer & 3D floating score popups
+  // Audio & 3D Score Popups
   const audio = new AudioManager(bus);
   const scorePopups = new ScorePopupPool(engine.scene);
 
-  // Paket 1 & 8: Snowy clearing, sleigh, props & optional Quest 3 Mixed Reality Passthrough
+  // Winter World, Sleigh, Props & Quest 3 Mixed Reality Passthrough
   const winterWorld = new WinterWorld(engine.scene);
   const sleigh = new Sleigh();
   const props = new WorldProps();
@@ -88,7 +105,7 @@ async function bootstrap(): Promise<void> {
   engine.scene.add(sleigh.group);
   engine.scene.add(props.group);
 
-  // Paket 2–5: Controls, Launcher, Goblins, Gifts, StarLasso, Boss & WaveDirector
+  // Controls, Launcher, Goblins, Gifts, StarLasso, Boss & WaveDirector
   const input = new InputManager(engine, bus);
   const particles = new ParticleBurstPool(engine.scene);
   const launcher = new SnowballLauncher(engine.scene, bus, input, particles);
@@ -115,15 +132,18 @@ async function bootstrap(): Promise<void> {
   engine.scene.add(snowmanBoss.group);
   engine.scene.add(hudSign.group);
 
-  // Paket 6: Full 3D Spatial VR UI (Main Menu, German VR Keyboard, Summary, Pass-Headset)
+  // 3D Spatial VR UI (Main Menu, DE/PL VR Keyboard, Summary, Pass-Headset)
   const vrKeyboard = new VRKeyboard();
   let mainMenuUI!: MainMenuUI;
   let roundSummaryUI!: RoundSummaryUI;
   let passHeadsetUI!: PassHeadsetUI;
 
+  let vrSupported = false;
+  let arSupported = false;
+
   const syncMuteUI = (): void => {
     const muted = audio.isMuted();
-    btnMute.textContent = muted ? '🔇 Stumm' : '🔊 Ton';
+    btnMute.textContent = muted ? i18n.t.hudSoundOff : i18n.t.hudSoundOn;
     mainMenuUI.setMuted(muted);
   };
 
@@ -131,6 +151,36 @@ async function bootstrap(): Promise<void> {
     const muted = audio.toggleMute();
     syncMuteUI();
     return muted;
+  };
+
+  const applyStaticTranslations = (): void => {
+    const t = i18n.t;
+    const lang = i18n.language;
+
+    document.documentElement.lang = lang;
+    document.title = `${t.appTitle}: ${t.appSubtitle}`;
+
+    btnLangDE.classList.toggle('active', lang === 'de');
+    btnLangPL.classList.toggle('active', lang === 'pl');
+
+    landingBadge.textContent = t.landingBadge;
+    landingTitle.textContent = t.appTitle;
+    landingSubtitle.textContent = t.appSubtitle;
+    landingDesc.textContent = t.landingDescription;
+    prepNameInput.placeholder = t.nameInputPlaceholder;
+    btnPrepAdd.textContent = t.btnAddPlayer;
+    btnDesktop.textContent = t.btnDesktopMenu;
+    btnHudVR.textContent = t.btnHudVR;
+    btnLangHud.textContent = t.menuLanguageButton;
+    btnMenu3D.textContent = t.hudMenu3D;
+    btnBoss.textContent = t.hudBossBtn;
+    btnMute.textContent = audio.isMuted() ? t.hudSoundOff : t.hudSoundOn;
+
+    btnVR.disabled = !vrSupported;
+    btnVR.textContent = vrSupported ? t.btnVRReady : t.btnVRUnavailable;
+    btnAR.disabled = !arSupported;
+    btnAR.textContent = arSupported ? t.btnARReady : t.btnARUnavailable;
+    xrStatus.textContent = vrSupported || arSupported ? t.xrStatusReady : t.xrStatusDesktop;
   };
 
   const syncDifficultyFromActivePlayer = (diff?: DifficultyId): void => {
@@ -181,7 +231,7 @@ async function bootstrap(): Promise<void> {
     mainMenuUI.refresh();
     mainMenuUI.panel.setVisible(true);
     updateHUDVisibilityForState();
-    refreshHUD('Wähle deinen Namen im 3D-Menü!');
+    refreshHUD(i18n.t.signMenuHint);
   };
 
   const startActivePlayerRound = (): void => {
@@ -196,7 +246,7 @@ async function bootstrap(): Promise<void> {
     }
     waveDirector.startNewRound(!isTeam);
     updateHUDVisibilityForState();
-    refreshHUD(`Los geht's, ${active.name}! Hol die Geschenke!`);
+    refreshHUD(i18n.t.signStartHint(active.name));
   };
 
   mainMenuUI = new MainMenuUI(store, {
@@ -204,7 +254,7 @@ async function bootstrap(): Promise<void> {
     onOpenNewPlayerKeyboard: () => {
       mainMenuUI.panel.setVisible(false);
       vrKeyboard.open({
-        title: 'Neue Spielerin anlegen',
+        title: i18n.t.kbNewTitle,
         onSave: ({ name, icon, color }) => {
           store.createPlayer(name, icon, color, 'snowflake');
           renderPrepProfiles();
@@ -216,7 +266,7 @@ async function bootstrap(): Promise<void> {
     onOpenRenameKeyboard: (player) => {
       mainMenuUI.panel.setVisible(false);
       vrKeyboard.open({
-        title: `${player.name} umbenennen`,
+        title: i18n.t.kbRenameTitle(player.name),
         initialName: player.name,
         initialIcon: player.icon,
         initialColor: player.color,
@@ -252,7 +302,7 @@ async function bootstrap(): Promise<void> {
       stateMachine.transition('PASS_HEADSET');
       passHeadsetUI.show(nextPlayer);
       updateHUDVisibilityForState();
-      refreshHUD(`Brille weitergeben an ${nextPlayer.name}!`);
+      refreshHUD(i18n.t.signPassHint(nextPlayer.name));
     },
     onReplaySamePlayer: () => startActivePlayerRound(),
     onBackToMenu: () => openMainMenu3D(),
@@ -292,7 +342,7 @@ async function bootstrap(): Promise<void> {
   hideAll3DPanels();
   syncDifficultyFromActivePlayer();
 
-  let currentHint = 'Klick/Trigger: Werfen • E/2. Hand: Sternen-Lasso!';
+  let currentHint = i18n.t.signReadyHint;
   let lastDisplayedSecond = -1;
   const tmpSleighPos = new THREE.Vector3();
 
@@ -305,6 +355,7 @@ async function bootstrap(): Promise<void> {
 
   const refreshHUD = (hint?: string): void => {
     if (hint) currentHint = hint;
+    const t = i18n.t;
     const active = store.getActivePlayer();
     const score = scoreManager.getScore();
     const saved = scoreManager.getGiftsSaved();
@@ -318,19 +369,19 @@ async function bootstrap(): Promise<void> {
     if (inGame) {
       hudPhase.textContent = `${waveDirector.getPhaseLabel()} • ${formatTimer(remSec)}`;
     } else if (stateMachine.state === 'PASS_HEADSET') {
-      hudPhase.textContent = 'Brille weitergeben';
+      hudPhase.textContent = t.hudPassHeadset;
     } else if (stateMachine.state === 'ROUND_END') {
-      hudPhase.textContent = 'Runde geschafft! ✨';
+      hudPhase.textContent = t.hudRoundDone;
     } else {
-      hudPhase.textContent = '3D-Hauptmenü';
+      hudPhase.textContent = t.hudMainMenu;
     }
 
-    hudHits.textContent = `Punkte: ${score} • Schlitten: ${saved} • Kombo: ${
+    hudHits.textContent = `${t.hudPoints}: ${score} • ${t.hudSleigh}: ${saved} • ${t.hudCombo}: ${
       combo > 1 ? `x${combo}` : '-'
     }`;
 
     hudSign.updateState({
-      title: inGame ? waveDirector.getPhaseLabel().toUpperCase() : 'OPERATION NORDPOL',
+      title: inGame ? waveDirector.getPhaseLabel().toUpperCase() : t.appTitleUpper,
       playerName: `${active.icon} ${active.name}`,
       goblinsHit: scoreManager.getGoblinsHit(),
       giftsInSnow: gifts.getActiveCount(),
@@ -341,6 +392,15 @@ async function bootstrap(): Promise<void> {
       statusHint: currentHint,
     });
   };
+
+  // Keep HTML, HUD & 3D sign synchronized whenever language switches (DE <-> PL)
+  i18n.onChange(() => {
+    applyStaticTranslations();
+    if (stateMachine.state === 'MENU') {
+      currentHint = i18n.t.signMenuHint;
+    }
+    refreshHUD();
+  });
 
   // HTML Landing Profile Preparation Strip
   const renderPrepProfiles = (): void => {
@@ -378,14 +438,14 @@ async function bootstrap(): Promise<void> {
     refreshHUD();
   });
 
-  // Gameplay event reactions (Popups + Quest 3 Haptics + HUD Hints)
+  // Gameplay event reactions (Popups + Quest 3 Haptics + Localized Hints)
   bus.on('wave:changed', ({ phase }) => {
     if (phase === 1) {
-      refreshHUD('Triff Kobolde & wirf Geschenke in den Schlitten!');
+      refreshHUD(i18n.t.hintWave1);
     } else if (phase === 2) {
-      refreshHUD('Achtung! Schnelle Backblech-Rodler & Gold-Geschenke!');
+      refreshHUD(i18n.t.hintWave2);
     } else {
-      refreshHUD('FINALE! Zerlege den Riesen-Schneemann!');
+      refreshHUD(i18n.t.hintWave3);
       input.pulseLauncherHaptic(0.55, 110);
       input.pulseLassoHaptic(0.55, 110);
     }
@@ -394,16 +454,12 @@ async function bootstrap(): Promise<void> {
   bus.on('goblin:hit', ({ isGolden, worldX, worldY, worldZ }) => {
     scorePopups.spawn(
       new THREE.Vector3(worldX, worldY, worldZ),
-      isGolden ? 'GOLD!' : 'TREFFER!',
+      isGolden ? i18n.t.popupGold : i18n.t.popupHit,
       isGolden ? '#ffd166' : '#6ef3d6',
       isGolden ? 1.15 : 0.92
     );
     input.pulseLauncherHaptic(isGolden ? 0.65 : 0.45, 65);
-    refreshHUD(
-      isGolden
-        ? 'Gold-Geschenk! Hol es mit dem Lasso für Glitzer-Turbo!'
-        : 'Treffer! Zieh das Geschenk mit dem Sternen-Lasso heran!'
-    );
+    refreshHUD(isGolden ? i18n.t.hintGoldGoblinHit : i18n.t.hintGoblinHit);
   });
 
   bus.on('boss:hit', ({ hpRemaining, stage, stagePopped }) => {
@@ -413,20 +469,20 @@ async function bootstrap(): Promise<void> {
       input.pulseLassoHaptic(0.55, 100);
       scorePopups.spawn(
         bossPos,
-        stage === 2 ? 'HUT WEG!' : 'KUGEL WEG!',
+        stage === 2 ? i18n.t.popupBossHat : i18n.t.popupBossBall,
         '#ff8fab',
         1.35
       );
     } else {
-      scorePopups.spawn(bossPos, 'BOING!', '#8ae9ff', 1.0);
+      scorePopups.spawn(bossPos, i18n.t.popupBoing, '#8ae9ff', 1.0);
     }
 
     if (stage === 2 && hpRemaining > 0) {
-      refreshHUD('Haha! Sein Hut & Kopf sind weggeflogen!');
+      refreshHUD(i18n.t.hintBossStage2);
     } else if (stage === 1 && hpRemaining > 0) {
-      refreshHUD('Fast geschafft! Noch die letzte Riesenkugel!');
+      refreshHUD(i18n.t.hintBossStage1);
     } else {
-      refreshHUD(`Volltreffer auf den Riesen-Schneemann! (${hpRemaining} übrig)`);
+      refreshHUD(i18n.t.hintBossHit(hpRemaining));
     }
   });
 
@@ -435,26 +491,26 @@ async function bootstrap(): Promise<void> {
     input.pulseLassoHaptic(0.85, 180);
     scorePopups.spawn(
       new THREE.Vector3(0, 2.4, -8.5),
-      `BOSS BESIEGT! +${bonusPoints}`,
+      i18n.t.popupBossDefeated(bonusPoints),
       '#ffd166',
       1.5
     );
-    refreshHUD('GESCHAFFT! Schnapp dir jetzt das Mega-Geschenk!');
+    refreshHUD(i18n.t.hintBossDefeated);
   });
 
   bus.on('gift:saved', ({ giftType, points, totalSaved }) => {
     sleigh.getDropZoneWorldPosition(tmpSleighPos);
     if (giftType === 'gold') {
       launcher.activateTurbo(6.5);
-      scorePopups.spawn(tmpSleighPos, 'GLITZER-TURBO!', '#ffd166', 1.3);
+      scorePopups.spawn(tmpSleighPos, i18n.t.popupTurbo, '#ffd166', 1.3);
       input.pulseLauncherHaptic(0.7, 110);
-      refreshHUD('GOLD-GESCHENK! Glitzer-Turbo ist aktiv!');
+      refreshHUD(i18n.t.hintGoldSaved);
     } else if (giftType === 'mega') {
-      scorePopups.spawn(tmpSleighPos, `MEGA +${points}!`, '#ff5964', 1.45);
-      refreshHUD('MEGA-GESCHENK GERETTET! Polarlicht-Feuerwerk!');
+      scorePopups.spawn(tmpSleighPos, i18n.t.popupMega(points), '#ff5964', 1.45);
+      refreshHUD(i18n.t.hintMegaSaved);
     } else {
       scorePopups.spawn(tmpSleighPos, `+${points}`, '#6ef3d6', 1.05);
-      refreshHUD(`Pling! Schon ${totalSaved} Geschenke im Schlitten!`);
+      refreshHUD(i18n.t.hintGiftSaved(totalSaved));
     }
   });
 
@@ -462,7 +518,7 @@ async function bootstrap(): Promise<void> {
     if (combo >= 4 && combo % 2 === 0) {
       sleigh.getDropZoneWorldPosition(tmpSleighPos);
       tmpSleighPos.y += 0.55;
-      scorePopups.spawn(tmpSleighPos, `x${combo} KOMBO!`, '#ff8fab', 1.2);
+      scorePopups.spawn(tmpSleighPos, i18n.t.popupCombo(combo), '#ff8fab', 1.2);
     }
     refreshHUD();
   });
@@ -480,7 +536,9 @@ async function bootstrap(): Promise<void> {
       teamGoalReachedNow: savedRecord.teamGoalReachedNow,
     });
     updateHUDVisibilityForState();
-    refreshHUD(`${savedRecord.player.name}: ${result.award.title}! (${result.score} Pkt)`);
+    refreshHUD(
+      `${savedRecord.player.name}: ${result.award.title}! (${i18n.t.menuPlayerPoints(result.score)})`
+    );
   });
 
   engine.addUpdatable((dt, elapsed) => {
@@ -517,38 +575,18 @@ async function bootstrap(): Promise<void> {
   });
 
   engine.start();
+  applyStaticTranslations();
   refreshHUD();
 
   // Check WebXR VR & Mixed Reality (AR Passthrough) capability on Meta Quest 3
-  const [vrSupported, arSupported] = await Promise.all([
+  [vrSupported, arSupported] = await Promise.all([
     engine.checkVRSupport(),
     engine.checkARSupport(),
   ]);
-
   if (vrSupported) {
-    btnVR.disabled = false;
-    btnVR.textContent = 'In VR starten (Winterlichtung)';
     btnHudVR.classList.remove('hidden');
-  } else {
-    btnVR.disabled = true;
-    btnVR.textContent = 'VR nur auf Meta Quest 3 verfügbar';
   }
-
-  if (arSupported) {
-    btnAR.disabled = false;
-    btnAR.textContent = 'Im Wohnzimmer starten (Mixed Reality)';
-  } else {
-    btnAR.disabled = true;
-    btnAR.textContent = 'Mixed Reality nur auf Meta Quest 3 verfügbar';
-  }
-
-  if (vrSupported || arSupported) {
-    xrStatus.textContent =
-      'Meta Quest 3 bereit! Wähle die verschneite Winterlichtung (VR) oder den Wohnzimmer-Modus (Mixed Reality).';
-  } else {
-    xrStatus.textContent =
-      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für VR & Mixed Reality – oder spiele direkt hier im Browser.';
-  }
+  applyStaticTranslations();
 
   const enterDesktop3DMenu = (): void => {
     audio.unlockFromGesture();
@@ -581,6 +619,24 @@ async function bootstrap(): Promise<void> {
       openMainMenu3D();
     }
   };
+
+  btnLangDE.addEventListener('click', () => {
+    audio.unlockFromGesture();
+    i18n.setLanguage('de');
+    bus.emit('ui:click');
+  });
+
+  btnLangPL.addEventListener('click', () => {
+    audio.unlockFromGesture();
+    i18n.setLanguage('pl');
+    bus.emit('ui:click');
+  });
+
+  btnLangHud.addEventListener('click', () => {
+    audio.unlockFromGesture();
+    i18n.toggleLanguage();
+    bus.emit('ui:click');
+  });
 
   btnVR.addEventListener('click', () => {
     void startXR('vr');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { i18n } from '../core/I18n';
 
 export interface DiegeticHUDState {
   title: string;
@@ -14,7 +15,7 @@ export interface DiegeticHUDState {
 
 /**
  * Cozy wooden North Pole sign standing beside the clearing.
- * Renders crisp live round stats directly in 3D space (zero face-HUD nausea on Quest 3).
+ * Renders crisp live round stats directly in 3D space (DE & PL).
  */
 export class DiegeticHUD {
   public readonly group: THREE.Group;
@@ -24,14 +25,14 @@ export class DiegeticHUD {
   private readonly texture: THREE.CanvasTexture;
 
   private state: DiegeticHUDState = {
-    title: 'OPERATION NORDPOL',
+    title: i18n.t.appTitleUpper,
     goblinsHit: 0,
     giftsInSnow: 0,
     giftsSaved: 0,
     score: 0,
     combo: 0,
     timeRemainingSec: 170,
-    statusHint: 'Bereit für die Geschenk-Rettung!',
+    statusHint: i18n.t.signReadyHint,
   };
 
   constructor() {
@@ -52,6 +53,7 @@ export class DiegeticHUD {
 
     this.buildSignMesh();
     this.redraw();
+    i18n.onChange(() => this.redraw());
   }
 
   public updateState(partial: Partial<DiegeticHUDState>): void {
@@ -95,6 +97,7 @@ export class DiegeticHUD {
   }
 
   private redraw(): void {
+    const t = i18n.t;
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -109,20 +112,18 @@ export class DiegeticHUD {
     ctx.lineWidth = 10;
     ctx.strokeRect(10, 10, w - 20, h - 20);
 
-    // Header wave/phase title
     ctx.fillStyle = '#6ef3d6';
     ctx.font = '800 32px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(this.state.title, w / 2, 58, w - 52);
 
-    // Player name + countdown timer
     const metaParts: string[] = [];
     if (this.state.playerName) metaParts.push(this.state.playerName);
     if (this.state.timeRemainingSec !== undefined) {
       const total = Math.max(0, Math.ceil(this.state.timeRemainingSec));
       const mins = Math.floor(total / 60);
       const secs = total % 60;
-      metaParts.push(`Zeit ${mins}:${secs.toString().padStart(2, '0')}`);
+      metaParts.push(t.signTime(`${mins}:${secs.toString().padStart(2, '0')}`));
     }
     if (metaParts.length > 0) {
       ctx.fillStyle = '#ffd166';
@@ -130,7 +131,6 @@ export class DiegeticHUD {
       ctx.fillText(metaParts.join('  •  '), w / 2, 100, w - 52);
     }
 
-    // Three stat columns: Punkte | Im Schlitten | Kombo
     const colY = 196;
     ctx.strokeStyle = 'rgba(138, 233, 255, 0.25)';
     ctx.lineWidth = 3;
@@ -153,13 +153,12 @@ export class DiegeticHUD {
 
     ctx.fillStyle = '#b9d4ee';
     ctx.font = '700 22px system-ui, sans-serif';
-    ctx.fillText('Punkte', w * 0.18, colY + 40);
+    ctx.fillText(t.signPoints, w * 0.18, colY + 40);
     ctx.fillStyle = '#ffd166';
-    ctx.fillText('Im Schlitten', w * 0.52, colY + 40);
+    ctx.fillText(t.signInSleigh, w * 0.52, colY + 40);
     ctx.fillStyle = '#8ae9ff';
-    ctx.fillText('Kombo', w * 0.84, colY + 40);
+    ctx.fillText(t.signCombo, w * 0.84, colY + 40);
 
-    // Bottom hint line
     ctx.fillStyle = '#6ef3d6';
     ctx.font = '600 24px system-ui, sans-serif';
     ctx.fillText(this.state.statusHint, w / 2, 316, w - 56);

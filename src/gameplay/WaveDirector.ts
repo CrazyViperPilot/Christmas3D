@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
+import { i18n } from '../core/I18n';
 import { StateMachine } from '../core/StateMachine';
 import { GiftManager } from './Gift';
 import { GoblinKind, GoblinManager } from './Goblin';
@@ -111,9 +112,9 @@ export class WaveDirector {
   }
 
   public getPhaseLabel(): string {
-    if (this.phase === 1) return 'Welle 1: Aufwärmen!';
-    if (this.phase === 2) return 'Welle 2: Backblech-Alarm!';
-    return 'FINALE: Riesen-Schneemann!';
+    if (this.phase === 1) return i18n.t.wave1Label;
+    if (this.phase === 2) return i18n.t.wave2Label;
+    return i18n.t.wave3Label;
   }
 
   public getTimeRemainingSeconds(): number {
