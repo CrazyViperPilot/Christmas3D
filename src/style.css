@@ -145,6 +145,12 @@ h1 {
   box-shadow: 0 10px 24px rgba(255, 89, 100, 0.35);
 }
 
+.btn-mr {
+  background: linear-gradient(135deg, #1b9aaa, #2575fc);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(37, 117, 252, 0.3);
+}
+
 .btn-secondary {
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-main);

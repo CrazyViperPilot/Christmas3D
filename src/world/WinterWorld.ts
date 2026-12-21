@@ -20,6 +20,7 @@ interface SnowParticleData {
  */
 export class WinterWorld {
   public readonly group: THREE.Group;
+  public readonly backdropGroup: THREE.Group;
 
   private auroraMaterial!: THREE.ShaderMaterial;
   private heroStar!: THREE.Mesh;
@@ -33,12 +34,23 @@ export class WinterWorld {
     this.group.name = 'WinterWorld';
     scene.add(this.group);
 
+    this.backdropGroup = new THREE.Group();
+    this.backdropGroup.name = 'WinterWorldBackdrop';
+
     this.setupLighting(scene);
     this.buildSkyAndAurora();
     this.buildMoonAndStars();
     this.buildSnowGround();
     this.buildInstancedForest();
     this.buildHeroChristmasTree();
+
+    // Move all opaque VR environment elements into backdropGroup so Mixed Reality hides them cleanly
+    while (this.group.children.length > 0) {
+      this.backdropGroup.add(this.group.children[0]);
+    }
+    this.group.add(this.backdropGroup);
+
+    // Falling snow stays outside backdropGroup so it still snows in the real living room!
     this.buildFallingSnow();
   }
 

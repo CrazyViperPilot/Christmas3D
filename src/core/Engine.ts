@@ -81,29 +81,57 @@ export class Engine {
     }
   }
 
+  public async checkARSupport(): Promise<boolean> {
+    if (!('xr' in navigator) || !navigator.xr) {
+      return false;
+    }
+    try {
+      return await navigator.xr.isSessionSupported('immersive-ar');
+    } catch {
+      return false;
+    }
+  }
+
   public async enterVR(): Promise<boolean> {
+    return this.startXRSession('immersive-vr', 'vr');
+  }
+
+  public async enterAR(): Promise<boolean> {
+    return this.startXRSession('immersive-ar', 'ar');
+  }
+
+  private async startXRSession(
+    xrMode: 'immersive-vr' | 'immersive-ar',
+    eventMode: 'vr' | 'ar'
+  ): Promise<boolean> {
     if (!navigator.xr) return false;
     if (this.currentSession) return true;
 
     try {
-      const session = await navigator.xr.requestSession('immersive-vr', {
+      const session = await navigator.xr.requestSession(xrMode, {
         optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
       });
       this.currentSession = session;
 
       session.addEventListener('end', () => {
         this.currentSession = null;
+        this.renderer.setClearAlpha(1);
         this.camera.position.set(0, WORLD_CONFIG.desktopEyeHeight, 0);
         this.bus.emit('xr:session-end');
       });
 
       this.camera.position.set(0, 0, 0);
       this.camera.rotation.set(0, 0, 0);
+      if (eventMode === 'ar') {
+        this.renderer.setClearAlpha(0);
+      } else {
+        this.renderer.setClearAlpha(1);
+      }
       await this.renderer.xr.setSession(session);
-      this.bus.emit('xr:session-start', { mode: 'vr' });
+      this.bus.emit('xr:session-start', { mode: eventMode });
       return true;
     } catch (error) {
-      console.error('Konnte WebXR VR-Session nicht starten:', error);
+      console.error(`Konnte WebXR ${eventMode.toUpperCase()}-Session nicht starten:`, error);
       return false;
     }
   }

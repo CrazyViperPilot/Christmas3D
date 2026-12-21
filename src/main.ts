@@ -25,6 +25,7 @@ import { VRPanel } from './ui/VRPanel';
 import { WinterWorld } from './world/WinterWorld';
 import { Sleigh } from './world/Sleigh';
 import { WorldProps } from './world/Props';
+import { PassthroughMode } from './world/PassthroughMode';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement | null;
@@ -39,6 +40,7 @@ async function bootstrap(): Promise<void> {
   const hudPhase = document.getElementById('hud-phase') as HTMLDivElement | null;
   const hudHits = document.getElementById('hud-hits') as HTMLDivElement | null;
   const btnVR = document.getElementById('btn-vr') as HTMLButtonElement | null;
+  const btnAR = document.getElementById('btn-ar') as HTMLButtonElement | null;
   const btnHudVR = document.getElementById('btn-hud-vr') as HTMLButtonElement | null;
   const btnDesktop = document.getElementById('btn-desktop') as HTMLButtonElement | null;
   const btnMute = document.getElementById('btn-mute') as HTMLButtonElement | null;
@@ -58,6 +60,7 @@ async function bootstrap(): Promise<void> {
     !hudPhase ||
     !hudHits ||
     !btnVR ||
+    !btnAR ||
     !btnHudVR ||
     !btnDesktop ||
     !btnMute ||
@@ -77,10 +80,11 @@ async function bootstrap(): Promise<void> {
   const audio = new AudioManager(bus);
   const scorePopups = new ScorePopupPool(engine.scene);
 
-  // Paket 1: Snowy clearing, sleigh & props
+  // Paket 1 & 8: Snowy clearing, sleigh, props & optional Quest 3 Mixed Reality Passthrough
   const winterWorld = new WinterWorld(engine.scene);
   const sleigh = new Sleigh();
   const props = new WorldProps();
+  const passthroughMode = new PassthroughMode(engine.scene, winterWorld.backdropGroup, props.group);
   engine.scene.add(sleigh.group);
   engine.scene.add(props.group);
 
@@ -482,6 +486,7 @@ async function bootstrap(): Promise<void> {
   engine.addUpdatable((dt, elapsed) => {
     input.update(dt, elapsed);
     winterWorld.update(dt, elapsed);
+    passthroughMode.update(dt, elapsed);
     sleigh.update(dt, elapsed);
     props.update(dt, elapsed);
     launcher.update(dt, elapsed);
@@ -514,22 +519,40 @@ async function bootstrap(): Promise<void> {
   engine.start();
   refreshHUD();
 
-  // Check WebXR capability (Meta Quest 3 Browser)
-  const vrSupported = await engine.checkVRSupport();
+  // Check WebXR VR & Mixed Reality (AR Passthrough) capability on Meta Quest 3
+  const [vrSupported, arSupported] = await Promise.all([
+    engine.checkVRSupport(),
+    engine.checkARSupport(),
+  ]);
+
   if (vrSupported) {
     btnVR.disabled = false;
-    btnVR.textContent = 'In VR starten (Meta Quest 3)';
+    btnVR.textContent = 'In VR starten (Winterlichtung)';
     btnHudVR.classList.remove('hidden');
-    xrStatus.textContent = 'WebXR bereit! Setz die Brille auf und tippe auf „In VR starten“.';
   } else {
     btnVR.disabled = true;
-    btnVR.textContent = 'WebXR nur in VR-Brille verfügbar';
+    btnVR.textContent = 'VR nur auf Meta Quest 3 verfügbar';
+  }
+
+  if (arSupported) {
+    btnAR.disabled = false;
+    btnAR.textContent = 'Im Wohnzimmer starten (Mixed Reality)';
+  } else {
+    btnAR.disabled = true;
+    btnAR.textContent = 'Mixed Reality nur auf Meta Quest 3 verfügbar';
+  }
+
+  if (vrSupported || arSupported) {
     xrStatus.textContent =
-      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder teste das Spiel direkt im Browser.';
+      'Meta Quest 3 bereit! Wähle die verschneite Winterlichtung (VR) oder den Wohnzimmer-Modus (Mixed Reality).';
+  } else {
+    xrStatus.textContent =
+      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für VR & Mixed Reality – oder spiele direkt hier im Browser.';
   }
 
   const enterDesktop3DMenu = (): void => {
     audio.unlockFromGesture();
+    passthroughMode.setEnabled(false);
     overlay.classList.add('hidden');
     desktopHud.classList.remove('hidden');
     input.setDesktopEnabled(true);
@@ -538,6 +561,7 @@ async function bootstrap(): Promise<void> {
 
   const showHtmlLanding = (): void => {
     waveDirector.stopRound();
+    passthroughMode.setEnabled(false);
     hideAll3DPanels();
     overlay.classList.remove('hidden');
     desktopHud.classList.add('hidden');
@@ -546,10 +570,11 @@ async function bootstrap(): Promise<void> {
     renderPrepProfiles();
   };
 
-  const startVR = async (): Promise<void> => {
+  const startXR = async (mode: 'vr' | 'ar'): Promise<void> => {
     audio.unlockFromGesture();
-    const started = await engine.enterVR();
+    const started = mode === 'ar' ? await engine.enterAR() : await engine.enterVR();
     if (started) {
+      passthroughMode.setEnabled(mode === 'ar');
       overlay.classList.add('hidden');
       desktopHud.classList.add('hidden');
       crosshair.classList.add('hidden');
@@ -558,11 +583,15 @@ async function bootstrap(): Promise<void> {
   };
 
   btnVR.addEventListener('click', () => {
-    void startVR();
+    void startXR('vr');
+  });
+
+  btnAR.addEventListener('click', () => {
+    void startXR('ar');
   });
 
   btnHudVR.addEventListener('click', () => {
-    void startVR();
+    void startXR('vr');
   });
 
   btnDesktop.addEventListener('click', () => {
