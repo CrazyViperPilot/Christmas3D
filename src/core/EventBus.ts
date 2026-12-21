@@ -1,0 +1,41 @@
+export type GameEventMap = {
+  'xr:session-start': { mode: 'vr' | 'ar' };
+  'xr:session-end': void;
+  'state:changed': { from: string; to: string };
+  'goblin:hit': { goblinId: string; isGolden: boolean; worldX: number; worldY: number; worldZ: number };
+  'gift:saved': { giftType: 'normal' | 'gold' | 'mega'; points: number; totalSaved: number };
+  'combo:changed': { combo: number };
+  'boss:defeated': { bonusPoints: number };
+};
+
+type Listener<T> = (payload: T) => void;
+
+export class EventBus {
+  private readonly listeners = new Map<keyof GameEventMap, Set<Listener<unknown>>>();
+
+  public on<K extends keyof GameEventMap>(event: K, listener: Listener<GameEventMap[K]>): () => void {
+    let set = this.listeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    set.add(listener as Listener<unknown>);
+    return () => this.off(event, listener);
+  }
+
+  public off<K extends keyof GameEventMap>(event: K, listener: Listener<GameEventMap[K]>): void {
+    this.listeners.get(event)?.delete(listener as Listener<unknown>);
+  }
+
+  public emit<K extends keyof GameEventMap>(
+    event: K,
+    ...args: GameEventMap[K] extends void ? [] : [GameEventMap[K]]
+  ): void {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    const payload = args[0];
+    for (const listener of set) {
+      listener(payload);
+    }
+  }
+}
