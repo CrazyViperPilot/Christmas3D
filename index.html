@@ -16,13 +16,13 @@
 
       <div id="overlay" class="overlay">
         <div class="card">
-          <div class="badge">Meta Quest 3 • WebXR • Paket 4</div>
+          <div class="badge">Meta Quest 3 • WebXR • Paket 5</div>
           <h1>Operation Nordpol</h1>
-          <p class="subtitle">Zuckerstangen-Werfer &amp; Sternen-Lasso</p>
+          <p class="subtitle">3 Wellen &amp; der Riesen-Schneemann-Boss!</p>
           <p class="description">
-            Triff die frechen Eis-Kobolde mit Schneebällen, schnapp dir die fallengelassenen
-            Geschenke mit dem <strong>Sternen-Lasso</strong> (zweite Hand / <kbd>E</kbd> oder
-            Rechtsklick) und wirf sie in den Weihnachtsschlitten!
+            Hol die geklauten Geschenke in 3 spannenden Wellen zurück, sammle
+            <strong>Gold-Geschenke</strong> für den Glitzer-Turbo und zerlege im Finale den
+            tollpatschigen <strong>Riesen-Schneemann</strong>, um das Mega-Geschenk zu befreien!
           </p>
 
           <div class="actions">
@@ -30,7 +30,7 @@
               VR wird geprüft …
             </button>
             <button id="btn-desktop" class="btn btn-secondary">
-              Im Browser spielen
+              Runde im Browser starten
             </button>
           </div>
 
@@ -38,14 +38,42 @@
         </div>
       </div>
 
+      <div id="round-summary" class="overlay hidden">
+        <div class="card">
+          <div class="badge">Runde geschafft! ✨</div>
+          <h1 id="summary-award-title">Nordpol-Heldin</h1>
+          <p id="summary-award-desc" class="subtitle"></p>
+
+          <div class="summary-grid">
+            <div class="stat-box">
+              <span class="stat-label">Punkte</span>
+              <strong id="summary-score" class="stat-value">0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Geschenke</span>
+              <strong id="summary-gifts" class="stat-value">0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Trefferquote</span>
+              <strong id="summary-acc" class="stat-value">100%</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Max-Kombo</span>
+              <strong id="summary-combo" class="stat-value">x1</strong>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="btn-replay" class="btn btn-primary">Neue Runde starten</button>
+          </div>
+        </div>
+      </div>
+
       <div id="desktop-hud" class="desktop-hud hidden">
         <div class="hud-left">
-          <div class="hud-pill">
-            <strong>Klick / Leertaste</strong> werfen • <strong>Rechtsklick / <kbd>E</kbd></strong>
-            Sternen-Lasso • <strong>Ziehen</strong> umsehen • <kbd>ESC</kbd> Menü
-          </div>
+          <div id="hud-phase" class="hud-pill">Welle 1: Aufwärmen! • 2:50</div>
           <div id="hud-hits" class="hud-pill hud-score">
-            Kobolde: 0 • Im Schnee: 0 • Im Schlitten: 0
+            Punkte: 0 • Schlitten: 0 • Kombo: -
           </div>
         </div>
 
@@ -53,11 +81,11 @@
           <button id="btn-difficulty" class="btn-pill" title="Schwierigkeit wechseln">
             Schneeflocke (8 J.)
           </button>
-          <button id="btn-hand" class="btn-pill" title="Werfer- & Lasso-Hand tauschen">
+          <button id="btn-hand" class="btn-pill" title="Werfer- &amp; Lasso-Hand tauschen">
             Werfer: Rechts
           </button>
-          <button id="btn-turbo" class="btn-pill btn-turbo" title="Glitzer-Turbo testen">
-            Glitzer-Turbo
+          <button id="btn-boss" class="btn-pill btn-turbo" title="Direkt zum Riesen-Schneemann-Boss (Taste B)">
+            Boss-Finale (B)
           </button>
           <button id="btn-hud-vr" class="btn-mini hidden">In VR starten</button>
         </div>

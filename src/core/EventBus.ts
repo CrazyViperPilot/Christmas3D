@@ -8,7 +8,11 @@ export type GameEventMap = {
   'goblin:hit': { goblinId: string; isGolden: boolean; worldX: number; worldY: number; worldZ: number };
   'gift:saved': { giftType: 'normal' | 'gold' | 'mega'; points: number; totalSaved: number };
   'combo:changed': { combo: number };
+  'wave:changed': { phase: 1 | 2 | 3; label: string };
+  'boss:spawned': void;
+  'boss:hit': { hpRemaining: number; maxHp: number; stage: number };
   'boss:defeated': { bonusPoints: number };
+  'round:finished': { score: number; giftsSaved: number; bossDefeated: boolean };
 };
 
 type Listener<T> = (payload: T) => void;
