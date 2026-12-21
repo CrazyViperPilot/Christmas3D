@@ -8,6 +8,7 @@ import { ParticleBurstPool } from './gameplay/ParticleBurstPool';
 import { SnowballLauncher } from './gameplay/SnowballLauncher';
 import { GiftManager } from './gameplay/Gift';
 import { GoblinManager } from './gameplay/Goblin';
+import { StarLasso } from './gameplay/StarLasso';
 import { DiegeticHUD } from './ui/DiegeticHUD';
 import { WinterWorld } from './world/WinterWorld';
 import { Sleigh } from './world/Sleigh';
@@ -60,18 +61,21 @@ async function bootstrap(): Promise<void> {
   const particles = new ParticleBurstPool(engine.scene);
   const launcher = new SnowballLauncher(engine.scene, bus, input, particles);
 
-  // Paket 3: Mischievous Ice Goblins, bouncy dropped gifts & 3D North Pole sign
+  // Paket 3: Mischievous Ice Goblins & bouncy dropped gifts
   const gifts = new GiftManager(particles);
   const goblins = new GoblinManager(bus, launcher, gifts, particles, props.hidingSpots);
+
+  // Paket 4: Star Lasso wand to reel in dropped gifts & toss them into Santa's sleigh
+  const starLasso = new StarLasso(engine.scene, bus, input, gifts, sleigh, particles);
   const hudSign = new DiegeticHUD();
+
   engine.scene.add(gifts.group);
   engine.scene.add(goblins.group);
   engine.scene.add(hudSign.group);
 
-  // Keep desktop launcher hidden until the user starts playing; goblins already roam playfully in background!
+  // Keep desktop hand tools hidden until play begins
   input.setDesktopEnabled(false);
   goblins.setAutoSpawning(true);
-  // Spawn one of each behavior immediately so the clearing feels alive from second one
   goblins.spawnGoblin('peeker', false);
   goblins.spawnGoblin('runner', false);
   goblins.spawnGoblin('sledder', true);
@@ -80,21 +84,32 @@ async function bootstrap(): Promise<void> {
   const refreshHUD = (hint?: string): void => {
     const hitCount = goblins.getTotalGoblinsHit();
     const giftCount = gifts.getActiveCount();
-    hudHits.textContent = `Kobolde: ${hitCount} • Geschenke im Schnee: ${giftCount}`;
+    const savedCount = starLasso.getTotalSaved();
+    hudHits.textContent = `Kobolde: ${hitCount} • Im Schnee: ${giftCount} • Im Schlitten: ${savedCount}`;
     hudSign.updateState({
+      title: 'RETTET DIE GESCHENKE!',
       goblinsHit: hitCount,
       giftsInSnow: giftCount,
+      giftsSaved: savedCount,
       ...(hint ? { statusHint: hint } : {}),
     });
   };
-  refreshHUD();
+  refreshHUD('Triff Kobolde & hol Geschenke mit dem Lasso!');
 
   bus.on('goblin:hit', ({ isGolden }) => {
     if (isGolden) {
-      sleigh.pulseCelebrate();
-      refreshHUD('Gold-Kobold! Ein glitzerndes Geschenk!');
+      refreshHUD('Gold-Geschenk! Hol es mit dem Sternen-Lasso!');
     } else {
-      refreshHUD('Volltreffer! Geschenk gerettet!');
+      refreshHUD('Super! Zieh das Geschenk mit dem Lasso heran!');
+    }
+  });
+
+  bus.on('gift:saved', ({ giftType, totalSaved }) => {
+    if (giftType === 'gold') {
+      launcher.activateTurbo(6.5);
+      refreshHUD(`GOLD-GESCHENK! Glitzer-Turbo aktiv! (${totalSaved} gerettet)`);
+    } else {
+      refreshHUD(`Pling! Schon ${totalSaved} Geschenke im Schlitten!`);
     }
   });
 
@@ -104,6 +119,7 @@ async function bootstrap(): Promise<void> {
     sleigh.update(dt, elapsed);
     props.update(dt, elapsed);
     launcher.update(dt, elapsed);
+    starLasso.update(dt, elapsed);
     goblins.update(dt, elapsed);
     gifts.update(dt, elapsed);
     particles.update(dt);
@@ -128,7 +144,7 @@ async function bootstrap(): Promise<void> {
     btnVR.disabled = true;
     btnVR.textContent = 'WebXR nur in VR-Brille verfügbar';
     xrStatus.textContent =
-      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder jage die Eis-Kobolde direkt im Browser.';
+      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder spiele direkt im Browser.';
   }
 
   const setDesktopPlaying = (playing: boolean): void => {
@@ -165,6 +181,7 @@ async function bootstrap(): Promise<void> {
     const next: DifficultyId = launcher.getDifficulty() === 'snowflake' ? 'pro' : 'snowflake';
     launcher.setDifficulty(next);
     goblins.setDifficulty(next);
+    starLasso.setDifficulty(next);
     btnDifficulty.textContent =
       next === 'snowflake' ? 'Schneeflocke (8 J.)' : 'Nordpol-Profi (10 J.)';
   });

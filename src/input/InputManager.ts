@@ -84,9 +84,14 @@ export class InputManager {
 
   public setDesktopEnabled(enabled: boolean): void {
     this.desktop.setEnabled(enabled && !this.engine.isInXR());
-    if (this.launcherObject && !this.engine.isInXR()) {
-      this.launcherObject.visible = enabled;
+    if (!this.engine.isInXR()) {
+      if (this.launcherObject) this.launcherObject.visible = enabled;
+      if (this.lassoObject) this.lassoObject.visible = enabled;
     }
+  }
+
+  public isInXR(): boolean {
+    return this.engine.isInXR();
   }
 
   public getHandedness(): Handedness {
@@ -119,6 +124,14 @@ export class InputManager {
       if (xrPose) return xrPose;
     }
     return this.desktop.getLauncherPose();
+  }
+
+  public getLassoPose(): FireEvent {
+    if (this.engine.isInXR()) {
+      const xrPose = this.xr.getPoseForRole('lasso');
+      if (xrPose) return xrPose;
+    }
+    return this.desktop.getLassoPose();
   }
 
   public pulseLauncherHaptic(intensity = 0.45, durationMs = 55): void {
@@ -161,6 +174,9 @@ export class InputManager {
       parent.add(this.lassoObject);
       this.lassoObject.position.set(0, 0, 0);
       this.lassoObject.rotation.set(0, 0, 0);
+      if (inXR) {
+        this.lassoObject.visible = true;
+      }
     }
   }
 }

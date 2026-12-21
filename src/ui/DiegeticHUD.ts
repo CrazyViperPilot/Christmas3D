@@ -133,29 +133,36 @@ export class DiegeticHUD {
       ctx.fillText(parts.join('  •  '), w / 2, 106);
     }
 
-    // Two clear stat columns with subtle center divider
-    const colY = 190;
+    // Three clear stat columns with subtle dividers
+    const colY = 192;
     ctx.strokeStyle = 'rgba(138, 233, 255, 0.25)';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(w / 2, 128);
-    ctx.lineTo(w / 2, 252);
-    ctx.stroke();
+    for (const xFrac of [0.34, 0.66]) {
+      ctx.beginPath();
+      ctx.moveTo(w * xFrac, 128);
+      ctx.lineTo(w * xFrac, 252);
+      ctx.stroke();
+    }
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 66px system-ui, sans-serif';
-    ctx.fillText(`${this.state.goblinsHit}`, w * 0.26, colY);
-    ctx.fillText(`${this.state.giftsInSnow}`, w * 0.74, colY);
+    ctx.font = '800 62px system-ui, sans-serif';
+    ctx.fillText(`${this.state.goblinsHit}`, w * 0.17, colY);
+    ctx.fillText(`${this.state.giftsInSnow}`, w * 0.5, colY);
+
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(`${this.state.giftsSaved}`, w * 0.83, colY);
 
     ctx.fillStyle = '#b9d4ee';
-    ctx.font = '700 23px system-ui, sans-serif';
-    ctx.fillText('Kobolde erwischt', w * 0.26, colY + 42);
-    ctx.fillText('Geschenke im Schnee', w * 0.74, colY + 42);
-
-    // Bottom hint line
+    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.fillText('Kobolde', w * 0.17, colY + 42);
+    ctx.fillText('Im Schnee', w * 0.5, colY + 42);
     ctx.fillStyle = '#ffd166';
-    ctx.font = '600 26px system-ui, sans-serif';
-    ctx.fillText(this.state.statusHint, w / 2, 314);
+    ctx.fillText('Im Schlitten', w * 0.83, colY + 42);
+
+    // Bottom hint line (clamped inside golden frame)
+    ctx.fillStyle = '#6ef3d6';
+    ctx.font = '600 24px system-ui, sans-serif';
+    ctx.fillText(this.state.statusHint, w / 2, 316, w - 56);
 
     this.texture.needsUpdate = true;
   }

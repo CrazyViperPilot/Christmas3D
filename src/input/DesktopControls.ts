@@ -93,6 +93,20 @@ export class DesktopControls {
     return { origin: this.tmpWorldPos.clone(), direction: dir };
   }
 
+  public getLassoPose(): { origin: THREE.Vector3; direction: THREE.Vector3 } {
+    this.camera.updateMatrixWorld(true);
+    this.lassoAnchor.updateWorldMatrix(true, false);
+
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    this.tmpTargetPoint
+      .copy(this.raycaster.ray.origin)
+      .addScaledVector(this.raycaster.ray.direction, 14);
+
+    this.lassoAnchor.getWorldPosition(this.tmpWorldPos);
+    const dir = this.tmpTargetPoint.clone().sub(this.tmpWorldPos).normalize();
+    return { origin: this.tmpWorldPos.clone(), direction: dir };
+  }
+
   public update(dt: number, elapsed: number): void {
     if (!this.enabled) return;
 
@@ -111,18 +125,23 @@ export class DesktopControls {
     }
     this.applyCameraRotation();
 
-    // Subtle idle bob + aim tilt toward mouse cursor on the first-person launcher
+    // Subtle idle bob + aim tilt toward mouse cursor on both first-person hand tools
     const side = this.handedness === 'right' ? 1 : -1;
     this.launcherAnchor.position.y = -0.25 + Math.sin(elapsed * 2.2) * 0.008;
     this.launcherAnchor.position.x = side * 0.28;
     this.launcherAnchor.rotation.y = -this.pointerNdc.x * 0.28 + side * 0.08;
     this.launcherAnchor.rotation.x = this.pointerNdc.y * 0.22 + 0.04;
+
+    this.lassoAnchor.position.y = -0.25 + Math.cos(elapsed * 2.1) * 0.008;
+    this.lassoAnchor.position.x = -side * 0.3;
+    this.lassoAnchor.rotation.y = -this.pointerNdc.x * 0.22 - side * 0.1;
+    this.lassoAnchor.rotation.x = this.pointerNdc.y * 0.18 + 0.06;
   }
 
   private applyHandednessOffsets(): void {
     const side = this.handedness === 'right' ? 1 : -1;
     this.launcherAnchor.position.set(side * 0.28, -0.25, -0.46);
-    this.lassoAnchor.position.set(-side * 0.28, -0.25, -0.46);
+    this.lassoAnchor.position.set(-side * 0.3, -0.25, -0.46);
   }
 
   private applyCameraRotation(): void {

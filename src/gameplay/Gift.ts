@@ -263,6 +263,10 @@ export class GiftManager {
     return this.gifts.filter((g) => g.isCollectible());
   }
 
+  public getThrownGifts(): readonly Gift[] {
+    return this.gifts.filter((g) => g.state === 'thrown');
+  }
+
   public getActiveCount(): number {
     return this.gifts.length;
   }

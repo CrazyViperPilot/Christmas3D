@@ -146,15 +146,18 @@ export class Sleigh {
     this.beaconRing.position.set(0, 1.22, 0.38);
     this.group.add(this.beaconRing);
 
-    // Starter decorative presents so the sleigh immediately feels alive in Paket 1
-    this.addDecorativeGift(0xff5964, 0xffd166, new THREE.Vector3(-0.32, 0.64, 0.66), 0.28, 0.25);
-    this.addDecorativeGift(0x38b6ff, 0xffffff, new THREE.Vector3(0.24, 0.66, 0.58), 0.32, -0.35);
-    this.addDecorativeGift(0x6ef3d6, 0xff5964, new THREE.Vector3(-0.02, 0.62, 0.24), 0.26, 0.18);
+    // Cozy velvet gift-sack mound inside the cargo bay so saved gifts sit visibly above the rim
+    const cargoBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.42, 1.12),
+      new THREE.MeshStandardMaterial({ color: 0x6b1224, roughness: 0.9 })
+    );
+    cargoBase.position.set(0, 0.72, 0.42);
+    this.group.add(cargoBase);
   }
 
   /** World position of the sleigh cargo drop zone for magnet & collision checks. */
   public getDropZoneWorldPosition(target = new THREE.Vector3()): THREE.Vector3 {
-    target.set(0, 0.95, 0.38);
+    target.set(0, 1.18, 0.42);
     return this.group.localToWorld(target);
   }
 
@@ -164,7 +167,7 @@ export class Sleigh {
   }
 
   /** Place a saved gift visibly stacked inside the sleigh cargo bay. */
-  public addSavedGiftVisual(boxColor: number, ribbonColor: number, scale = 0.27): void {
+  public addSavedGiftVisual(boxColor: number, ribbonColor: number, scale = 0.3): void {
     const slotIndex = this.savedGiftCount++;
     const col = slotIndex % 3;
     const row = Math.floor(slotIndex / 3) % 3;
@@ -172,8 +175,8 @@ export class Sleigh {
 
     const pos = new THREE.Vector3(
       (col - 1) * 0.32 + (layer % 2) * 0.05,
-      0.64 + layer * 0.26,
-      0.16 + row * 0.3
+      1.07 + layer * 0.28,
+      0.14 + row * 0.3
     );
     this.addDecorativeGift(boxColor, ribbonColor, pos, scale, (slotIndex * 0.7) % 1.2 - 0.6);
     this.pulseCelebrate();
