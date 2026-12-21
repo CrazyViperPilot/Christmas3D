@@ -11,6 +11,7 @@ export interface MainMenuActions {
   onDifficultyChanged: (difficulty: DifficultyId) => void;
   onModeChanged: (mode: GameMode) => void;
   onToggleHandedness: () => Handedness;
+  onToggleMute: () => boolean;
   onResetTeamSleigh: () => void;
 }
 
@@ -19,7 +20,7 @@ export interface MainMenuActions {
  * - One-click player profile cards (with personal bests)
  * - Add / Rename player via 3D VRKeyboard
  * - Mode toggle (Solo Highscore vs. Sisters Team Sleigh)
- * - Difficulty (Schneeflocke 8 J. / Nordpol-Profi 10 J.) & Left/Right hand swap
+ * - Difficulty (Schneeflocke 8 J. / Nordpol-Profi 10 J.), Left/Right hand & Sound toggles
  * - Live Top-5 Hall of Fame leaderboard per difficulty
  */
 export class MainMenuUI {
@@ -28,6 +29,7 @@ export class MainMenuUI {
   private readonly store: ProfileStore;
   private readonly actions: MainMenuActions;
   private handedness: Handedness = 'right';
+  private muted = false;
 
   constructor(store: ProfileStore, actions: MainMenuActions) {
     this.store = store;
@@ -47,6 +49,11 @@ export class MainMenuUI {
 
   public setHandedness(handedness: Handedness): void {
     this.handedness = handedness;
+    this.panel.redraw();
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
     this.panel.redraw();
   }
 
@@ -197,15 +204,15 @@ export class MainMenuUI {
       }
     );
 
-    // Mode + Handedness row
+    // Mode + Handedness + Audio row
     const row2Y = settingsY + 100;
     this.panel.addButton(
       'mode-solo',
       58,
       row2Y,
-      228,
+      174,
       62,
-      '🏆 Highscore',
+      '🏆 Solo',
       () => {
         this.store.setGameMode('solo');
         this.actions.onModeChanged('solo');
@@ -215,18 +222,18 @@ export class MainMenuUI {
         bg: mode === 'solo' ? 'rgba(110, 243, 214, 0.3)' : 'rgba(255, 255, 255, 0.08)',
         hoverBg: 'rgba(110, 243, 214, 0.48)',
         active: mode === 'solo',
-        font: '800 22px system-ui, sans-serif',
+        font: '800 21px system-ui, sans-serif',
         radius: 14,
       }
     );
 
     this.panel.addButton(
       'mode-team',
-      298,
+      244,
       row2Y,
-      250,
+      204,
       62,
-      `🛷 Team (${team.giftsSaved}/${team.goal})`,
+      `🛷 Team ${team.giftsSaved}/${team.goal}`,
       () => {
         this.store.setGameMode('team');
         this.actions.onModeChanged('team');
@@ -236,16 +243,16 @@ export class MainMenuUI {
         bg: mode === 'team' ? 'rgba(255, 107, 157, 0.35)' : 'rgba(255, 255, 255, 0.08)',
         hoverBg: 'rgba(255, 107, 157, 0.55)',
         active: mode === 'team',
-        font: '800 21px system-ui, sans-serif',
+        font: '800 20px system-ui, sans-serif',
         radius: 14,
       }
     );
 
     this.panel.addButton(
       'toggle-hand',
-      560,
+      460,
       row2Y,
-      198,
+      148,
       62,
       this.handedness === 'right' ? '✋ Rechts' : '🤚 Links',
       () => {
@@ -255,7 +262,26 @@ export class MainMenuUI {
       {
         bg: 'rgba(255, 255, 255, 0.1)',
         hoverBg: 'rgba(255, 255, 255, 0.24)',
-        font: '700 21px system-ui, sans-serif',
+        font: '700 20px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    this.panel.addButton(
+      'toggle-mute',
+      620,
+      row2Y,
+      138,
+      62,
+      this.muted ? '🔇 Aus' : '🔊 Ton',
+      () => {
+        this.muted = this.actions.onToggleMute();
+        this.panel.redraw();
+      },
+      {
+        bg: this.muted ? 'rgba(239, 71, 111, 0.35)' : 'rgba(110, 243, 214, 0.22)',
+        hoverBg: 'rgba(255, 255, 255, 0.26)',
+        font: '700 20px system-ui, sans-serif',
         radius: 14,
       }
     );

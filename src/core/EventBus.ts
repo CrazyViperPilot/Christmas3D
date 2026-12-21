@@ -3,14 +3,17 @@ export type GameEventMap = {
   'xr:session-end': void;
   'state:changed': { from: string; to: string };
   'input:handedness-changed': { handedness: 'right' | 'left' };
+  'ui:click': void;
   'snowball:fired': { isTurbo: boolean };
+  'lasso:grab': { isGolden: boolean };
+  'lasso:throw': void;
   'target:hit': { targetId: string; totalHits: number; worldX: number; worldY: number; worldZ: number };
   'goblin:hit': { goblinId: string; isGolden: boolean; worldX: number; worldY: number; worldZ: number };
   'gift:saved': { giftType: 'normal' | 'gold' | 'mega'; points: number; totalSaved: number };
   'combo:changed': { combo: number };
   'wave:changed': { phase: 1 | 2 | 3; label: string };
   'boss:spawned': void;
-  'boss:hit': { hpRemaining: number; maxHp: number; stage: number };
+  'boss:hit': { hpRemaining: number; maxHp: number; stage: number; stagePopped: boolean };
   'boss:defeated': { bonusPoints: number };
   'round:finished': { score: number; giftsSaved: number; bossDefeated: boolean };
 };

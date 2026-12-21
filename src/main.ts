@@ -1,10 +1,13 @@
 import './style.css';
+import * as THREE from 'three';
 import { DifficultyId } from './core/Config';
 import { Engine } from './core/Engine';
 import { EventBus } from './core/EventBus';
 import { StateMachine } from './core/StateMachine';
 import { InputManager } from './input/InputManager';
+import { AudioManager } from './audio/AudioManager';
 import { ParticleBurstPool } from './gameplay/ParticleBurstPool';
+import { ScorePopupPool } from './gameplay/ScorePopupPool';
 import { SnowballLauncher } from './gameplay/SnowballLauncher';
 import { GiftManager, pickGiftPalette } from './gameplay/Gift';
 import { GoblinManager } from './gameplay/Goblin';
@@ -38,6 +41,7 @@ async function bootstrap(): Promise<void> {
   const btnVR = document.getElementById('btn-vr') as HTMLButtonElement | null;
   const btnHudVR = document.getElementById('btn-hud-vr') as HTMLButtonElement | null;
   const btnDesktop = document.getElementById('btn-desktop') as HTMLButtonElement | null;
+  const btnMute = document.getElementById('btn-mute') as HTMLButtonElement | null;
   const btnMenu3D = document.getElementById('btn-menu-3d') as HTMLButtonElement | null;
   const btnBoss = document.getElementById('btn-boss') as HTMLButtonElement | null;
   const xrStatus = document.getElementById('xr-status') as HTMLParagraphElement | null;
@@ -56,6 +60,7 @@ async function bootstrap(): Promise<void> {
     !btnVR ||
     !btnHudVR ||
     !btnDesktop ||
+    !btnMute ||
     !btnMenu3D ||
     !btnBoss ||
     !xrStatus
@@ -67,6 +72,10 @@ async function bootstrap(): Promise<void> {
   const stateMachine = new StateMachine(bus, 'MENU');
   const engine = new Engine(canvas, bus);
   const store = new ProfileStore();
+
+  // Paket 7: Procedural Web Audio synthesizer & 3D floating score popups
+  const audio = new AudioManager(bus);
+  const scorePopups = new ScorePopupPool(engine.scene);
 
   // Paket 1: Snowy clearing, sleigh & props
   const winterWorld = new WinterWorld(engine.scene);
@@ -108,6 +117,18 @@ async function bootstrap(): Promise<void> {
   let roundSummaryUI!: RoundSummaryUI;
   let passHeadsetUI!: PassHeadsetUI;
 
+  const syncMuteUI = (): void => {
+    const muted = audio.isMuted();
+    btnMute.textContent = muted ? '🔇 Stumm' : '🔊 Ton';
+    mainMenuUI.setMuted(muted);
+  };
+
+  const toggleAudioMute = (): boolean => {
+    const muted = audio.toggleMute();
+    syncMuteUI();
+    return muted;
+  };
+
   const syncDifficultyFromActivePlayer = (diff?: DifficultyId): void => {
     const active = store.getActivePlayer();
     const targetDiff = diff ?? active.preferredDifficulty;
@@ -143,7 +164,6 @@ async function bootstrap(): Promise<void> {
     if (!engine.isInXR()) {
       crosshair.classList.toggle('hidden', !inGameplay || htmlOverlayOpen);
       btnBoss.classList.toggle('hidden', !inGameplay);
-      // Keep first-person hand tools crisp during gameplay and hidden while clicking 3D menus
       launcher.toolGroup.visible = inGameplay && !htmlOverlayOpen;
       starLasso.toolGroup.visible = inGameplay && !htmlOverlayOpen;
     }
@@ -161,6 +181,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const startActivePlayerRound = (): void => {
+    audio.unlockFromGesture();
     const active = store.getActivePlayer();
     syncDifficultyFromActivePlayer(active.preferredDifficulty);
     hideAll3DPanels();
@@ -214,6 +235,7 @@ async function bootstrap(): Promise<void> {
       refreshHUD();
     },
     onToggleHandedness: () => input.toggleHandedness(),
+    onToggleMute: () => toggleAudioMute(),
     onResetTeamSleigh: () => {
       sleigh.clearSavedGifts();
       refreshHUD();
@@ -248,27 +270,27 @@ async function bootstrap(): Promise<void> {
     passHeadsetUI.panel.group
   );
 
-  // Route trigger/mouse clicks to visible 3D VRPanels so menus never fire snowballs!
+  // Route trigger/mouse clicks to visible 3D VRPanels with crisp UI click sound
   input.setUIClickInterceptor((ray) => {
     const visiblePanels = getVisible3DPanels();
     if (visiblePanels.length === 0) return false;
 
     for (const panel of visiblePanels) {
       if (panel.handleClick(ray.origin, ray.direction)) {
+        bus.emit('ui:click');
         return true;
       }
     }
-    // Block snowball fire whenever a 3D UI menu panel is open
     return true;
   });
 
-  // Start hidden behind the HTML landing card until the user clicks VR or Browser
   input.setDesktopEnabled(false);
   hideAll3DPanels();
   syncDifficultyFromActivePlayer();
 
   let currentHint = 'Klick/Trigger: Werfen • E/2. Hand: Sternen-Lasso!';
   let lastDisplayedSecond = -1;
+  const tmpSleighPos = new THREE.Vector3();
 
   const formatTimer = (sec: number): string => {
     const total = Math.max(0, Math.ceil(sec));
@@ -352,7 +374,7 @@ async function bootstrap(): Promise<void> {
     refreshHUD();
   });
 
-  // Gameplay event reactions
+  // Gameplay event reactions (Popups + Quest 3 Haptics + HUD Hints)
   bus.on('wave:changed', ({ phase }) => {
     if (phase === 1) {
       refreshHUD('Triff Kobolde & wirf Geschenke in den Schlitten!');
@@ -360,10 +382,19 @@ async function bootstrap(): Promise<void> {
       refreshHUD('Achtung! Schnelle Backblech-Rodler & Gold-Geschenke!');
     } else {
       refreshHUD('FINALE! Zerlege den Riesen-Schneemann!');
+      input.pulseLauncherHaptic(0.55, 110);
+      input.pulseLassoHaptic(0.55, 110);
     }
   });
 
-  bus.on('goblin:hit', ({ isGolden }) => {
+  bus.on('goblin:hit', ({ isGolden, worldX, worldY, worldZ }) => {
+    scorePopups.spawn(
+      new THREE.Vector3(worldX, worldY, worldZ),
+      isGolden ? 'GOLD!' : 'TREFFER!',
+      isGolden ? '#ffd166' : '#6ef3d6',
+      isGolden ? 1.15 : 0.92
+    );
+    input.pulseLauncherHaptic(isGolden ? 0.65 : 0.45, 65);
     refreshHUD(
       isGolden
         ? 'Gold-Geschenk! Hol es mit dem Lasso für Glitzer-Turbo!'
@@ -371,7 +402,21 @@ async function bootstrap(): Promise<void> {
     );
   });
 
-  bus.on('boss:hit', ({ hpRemaining, stage }) => {
+  bus.on('boss:hit', ({ hpRemaining, stage, stagePopped }) => {
+    const bossPos = snowmanBoss.group.position.clone().add(new THREE.Vector3(0, 2.5, 0));
+    if (stagePopped) {
+      input.pulseLauncherHaptic(0.75, 120);
+      input.pulseLassoHaptic(0.55, 100);
+      scorePopups.spawn(
+        bossPos,
+        stage === 2 ? 'HUT WEG!' : 'KUGEL WEG!',
+        '#ff8fab',
+        1.35
+      );
+    } else {
+      scorePopups.spawn(bossPos, 'BOING!', '#8ae9ff', 1.0);
+    }
+
     if (stage === 2 && hpRemaining > 0) {
       refreshHUD('Haha! Sein Hut & Kopf sind weggeflogen!');
     } else if (stage === 1 && hpRemaining > 0) {
@@ -381,27 +426,49 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  bus.on('boss:defeated', () => {
+  bus.on('boss:defeated', ({ bonusPoints }) => {
+    input.pulseLauncherHaptic(0.85, 180);
+    input.pulseLassoHaptic(0.85, 180);
+    scorePopups.spawn(
+      new THREE.Vector3(0, 2.4, -8.5),
+      `BOSS BESIEGT! +${bonusPoints}`,
+      '#ffd166',
+      1.5
+    );
     refreshHUD('GESCHAFFT! Schnapp dir jetzt das Mega-Geschenk!');
   });
 
-  bus.on('gift:saved', ({ giftType, totalSaved }) => {
+  bus.on('gift:saved', ({ giftType, points, totalSaved }) => {
+    sleigh.getDropZoneWorldPosition(tmpSleighPos);
     if (giftType === 'gold') {
       launcher.activateTurbo(6.5);
+      scorePopups.spawn(tmpSleighPos, 'GLITZER-TURBO!', '#ffd166', 1.3);
+      input.pulseLauncherHaptic(0.7, 110);
       refreshHUD('GOLD-GESCHENK! Glitzer-Turbo ist aktiv!');
     } else if (giftType === 'mega') {
+      scorePopups.spawn(tmpSleighPos, `MEGA +${points}!`, '#ff5964', 1.45);
       refreshHUD('MEGA-GESCHENK GERETTET! Polarlicht-Feuerwerk!');
     } else {
+      scorePopups.spawn(tmpSleighPos, `+${points}`, '#6ef3d6', 1.05);
       refreshHUD(`Pling! Schon ${totalSaved} Geschenke im Schlitten!`);
     }
   });
 
-  bus.on('combo:changed', () => refreshHUD());
+  bus.on('combo:changed', ({ combo }) => {
+    if (combo >= 4 && combo % 2 === 0) {
+      sleigh.getDropZoneWorldPosition(tmpSleighPos);
+      tmpSleighPos.y += 0.55;
+      scorePopups.spawn(tmpSleighPos, `x${combo} KOMBO!`, '#ff8fab', 1.2);
+    }
+    refreshHUD();
+  });
 
   waveDirector.setRoundFinishedHandler((result) => {
     const savedRecord = store.recordRoundResult(result);
     renderPrepProfiles();
     mainMenuUI.refresh();
+    input.pulseLauncherHaptic(0.7, 140);
+    input.pulseLassoHaptic(0.7, 140);
     roundSummaryUI.show({
       player: savedRecord.player,
       result,
@@ -425,8 +492,8 @@ async function bootstrap(): Promise<void> {
     waveDirector.update(dt);
     scoreManager.update(dt);
     particles.update(dt);
+    scorePopups.update(dt);
 
-    // Update 3D VR UI hover pointer dot when any panel is visible
     const visiblePanels = getVisible3DPanels();
     if (visiblePanels.length > 0 && (engine.isInXR() || overlay.classList.contains('hidden'))) {
       const uiRay = input.getUIRay();
@@ -458,10 +525,11 @@ async function bootstrap(): Promise<void> {
     btnVR.disabled = true;
     btnVR.textContent = 'WebXR nur in VR-Brille verfügbar';
     xrStatus.textContent =
-      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder teste das komplette 3D-Menü direkt im Browser.';
+      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder teste das Spiel direkt im Browser.';
   }
 
   const enterDesktop3DMenu = (): void => {
+    audio.unlockFromGesture();
     overlay.classList.add('hidden');
     desktopHud.classList.remove('hidden');
     input.setDesktopEnabled(true);
@@ -479,6 +547,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const startVR = async (): Promise<void> => {
+    audio.unlockFromGesture();
     const started = await engine.enterVR();
     if (started) {
       overlay.classList.add('hidden');
@@ -500,7 +569,12 @@ async function bootstrap(): Promise<void> {
     enterDesktop3DMenu();
   });
 
+  btnMute.addEventListener('click', () => {
+    toggleAudioMute();
+  });
+
   btnMenu3D.addEventListener('click', () => {
+    bus.emit('ui:click');
     openMainMenu3D();
   });
 
@@ -523,6 +597,8 @@ async function bootstrap(): Promise<void> {
       } else {
         showHtmlLanding();
       }
+    } else if (e.code === 'KeyM' && overlay.classList.contains('hidden')) {
+      toggleAudioMute();
     } else if (
       e.code === 'KeyB' &&
       (stateMachine.state === 'PLAYING' || stateMachine.state === 'BOSS')

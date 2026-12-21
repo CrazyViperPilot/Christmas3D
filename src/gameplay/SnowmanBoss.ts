@@ -219,8 +219,9 @@ export class SnowmanBoss {
 
     const perStage = Math.ceil(this.maxHp / 3);
     const nextStage = this.hp === 0 ? 0 : Math.ceil(this.hp / perStage);
+    const stagePopped = nextStage < this.stage;
 
-    if (nextStage < this.stage) {
+    if (stagePopped) {
       this.triggerStagePop(this.stage);
       this.stage = nextStage;
     }
@@ -229,6 +230,7 @@ export class SnowmanBoss {
       hpRemaining: this.hp,
       maxHp: this.maxHp,
       stage: this.stage,
+      stagePopped,
     });
 
     if (this.hp <= 0) {

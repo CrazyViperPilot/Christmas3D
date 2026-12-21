@@ -185,6 +185,7 @@ export class StarLasso {
 
     this.particles.burst(this.pullStartPos, 'gold', 10);
     this.input.pulseLassoHaptic(0.42, 65);
+    this.bus.emit('lasso:grab', { isGolden: candidate.type === 'gold' || candidate.type === 'mega' });
   }
 
   private handleLassoEnd(): void {
@@ -285,6 +286,7 @@ export class StarLasso {
 
     this.particles.burst(startPos, gift.type === 'gold' ? 'turbo' : 'gold', 12);
     this.input.pulseLassoHaptic(0.45, 55);
+    this.bus.emit('lasso:throw');
   }
 
   private updateThrownGifts(dt: number): void {
