@@ -6,7 +6,9 @@ import { StateMachine } from './core/StateMachine';
 import { InputManager } from './input/InputManager';
 import { ParticleBurstPool } from './gameplay/ParticleBurstPool';
 import { SnowballLauncher } from './gameplay/SnowballLauncher';
-import { PracticeTargets } from './gameplay/PracticeTargets';
+import { GiftManager } from './gameplay/Gift';
+import { GoblinManager } from './gameplay/Goblin';
+import { DiegeticHUD } from './ui/DiegeticHUD';
 import { WinterWorld } from './world/WinterWorld';
 import { Sleigh } from './world/Sleigh';
 import { WorldProps } from './world/Props';
@@ -53,19 +55,47 @@ async function bootstrap(): Promise<void> {
   engine.scene.add(sleigh.group);
   engine.scene.add(props.group);
 
-  // Paket 2: Unified XR/Desktop controls, candy-cane snowball launcher & practice targets
+  // Paket 2: Unified XR/Desktop controls & candy-cane snowball launcher
   const input = new InputManager(engine, bus);
   const particles = new ParticleBurstPool(engine.scene);
   const launcher = new SnowballLauncher(engine.scene, bus, input, particles);
-  const practiceTargets = new PracticeTargets(bus, launcher);
-  engine.scene.add(practiceTargets.group);
 
-  // Keep desktop launcher hidden until the user dismisses the landing card
+  // Paket 3: Mischievous Ice Goblins, bouncy dropped gifts & 3D North Pole sign
+  const gifts = new GiftManager(particles);
+  const goblins = new GoblinManager(bus, launcher, gifts, particles, props.hidingSpots);
+  const hudSign = new DiegeticHUD();
+  engine.scene.add(gifts.group);
+  engine.scene.add(goblins.group);
+  engine.scene.add(hudSign.group);
+
+  // Keep desktop launcher hidden until the user starts playing; goblins already roam playfully in background!
   input.setDesktopEnabled(false);
+  goblins.setAutoSpawning(true);
+  // Spawn one of each behavior immediately so the clearing feels alive from second one
+  goblins.spawnGoblin('peeker', false);
+  goblins.spawnGoblin('runner', false);
+  goblins.spawnGoblin('sledder', true);
 
-  bus.on('target:hit', ({ totalHits }) => {
-    hudHits.textContent = `Treffer: ${totalHits}`;
-    sleigh.pulseCelebrate();
+  let lastGiftCount = -1;
+  const refreshHUD = (hint?: string): void => {
+    const hitCount = goblins.getTotalGoblinsHit();
+    const giftCount = gifts.getActiveCount();
+    hudHits.textContent = `Kobolde: ${hitCount} • Geschenke im Schnee: ${giftCount}`;
+    hudSign.updateState({
+      goblinsHit: hitCount,
+      giftsInSnow: giftCount,
+      ...(hint ? { statusHint: hint } : {}),
+    });
+  };
+  refreshHUD();
+
+  bus.on('goblin:hit', ({ isGolden }) => {
+    if (isGolden) {
+      sleigh.pulseCelebrate();
+      refreshHUD('Gold-Kobold! Ein glitzerndes Geschenk!');
+    } else {
+      refreshHUD('Volltreffer! Geschenk gerettet!');
+    }
   });
 
   engine.addUpdatable((dt, elapsed) => {
@@ -74,8 +104,15 @@ async function bootstrap(): Promise<void> {
     sleigh.update(dt, elapsed);
     props.update(dt, elapsed);
     launcher.update(dt, elapsed);
+    goblins.update(dt, elapsed);
+    gifts.update(dt, elapsed);
     particles.update(dt);
-    practiceTargets.update(dt, elapsed);
+
+    const currentGifts = gifts.getActiveCount();
+    if (currentGifts !== lastGiftCount) {
+      lastGiftCount = currentGifts;
+      refreshHUD();
+    }
   });
 
   engine.start();
@@ -91,7 +128,7 @@ async function bootstrap(): Promise<void> {
     btnVR.disabled = true;
     btnVR.textContent = 'WebXR nur in VR-Brille verfügbar';
     xrStatus.textContent =
-      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder teste den Werfer jetzt direkt im Browser.';
+      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder jage die Eis-Kobolde direkt im Browser.';
   }
 
   const setDesktopPlaying = (playing: boolean): void => {
@@ -127,6 +164,7 @@ async function bootstrap(): Promise<void> {
   btnDifficulty.addEventListener('click', () => {
     const next: DifficultyId = launcher.getDifficulty() === 'snowflake' ? 'pro' : 'snowflake';
     launcher.setDifficulty(next);
+    goblins.setDifficulty(next);
     btnDifficulty.textContent =
       next === 'snowflake' ? 'Schneeflocke (8 J.)' : 'Nordpol-Profi (10 J.)';
   });
