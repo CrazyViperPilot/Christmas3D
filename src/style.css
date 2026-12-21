@@ -188,6 +188,88 @@ h1 {
   color: var(--gold);
 }
 
+.card-wide {
+  max-width: 580px;
+}
+
+.profile-prep {
+  margin: 0.25rem 0 1.35rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(145, 224, 255, 0.22);
+}
+
+.profile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+
+.profile-chip {
+  padding: 0.42rem 0.8rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 29, 61, 0.8);
+  color: #f4f9ff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.profile-chip:hover {
+  transform: translateY(-1px);
+  background: rgba(25, 58, 110, 0.9);
+}
+
+.profile-chip.active {
+  border-color: var(--gold);
+  background: rgba(255, 209, 102, 0.22);
+  color: #ffffff;
+}
+
+.prep-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.prep-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.62rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(145, 224, 255, 0.32);
+  background: rgba(7, 18, 38, 0.82);
+  color: #ffffff;
+  font-size: 0.94rem;
+  outline: none;
+}
+
+.prep-form input:focus {
+  border-color: var(--mint);
+}
+
+.btn-add {
+  padding: 0.62rem 1rem;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #2ec4b6, #6ef3d6);
+  color: #071226;
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hud-player {
+  color: #ffffff;
+  font-weight: 800;
+  border-color: rgba(110, 243, 214, 0.55);
+}
+
 .crosshair {
   position: fixed;
   top: 50%;
@@ -278,6 +360,10 @@ h1 {
 .btn-pill:hover {
   transform: translateY(-1px);
   background: rgba(22, 54, 104, 0.92);
+}
+
+.btn-pill.hidden {
+  display: none;
 }
 
 .btn-turbo {

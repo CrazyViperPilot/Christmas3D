@@ -1,0 +1,363 @@
+import * as THREE from 'three';
+import { DifficultyId } from '../core/Config';
+import { Handedness } from '../input/XRControllers';
+import { GameMode, PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
+import { drawRoundedRect, VRPanel } from './VRPanel';
+
+export interface MainMenuActions {
+  onStartRound: () => void;
+  onOpenNewPlayerKeyboard: () => void;
+  onOpenRenameKeyboard: (player: PlayerProfile) => void;
+  onDifficultyChanged: (difficulty: DifficultyId) => void;
+  onModeChanged: (mode: GameMode) => void;
+  onToggleHandedness: () => Handedness;
+  onResetTeamSleigh: () => void;
+}
+
+/**
+ * Spatial 3D Main Menu floating in the winter clearing:
+ * - One-click player profile cards (with personal bests)
+ * - Add / Rename player via 3D VRKeyboard
+ * - Mode toggle (Solo Highscore vs. Sisters Team Sleigh)
+ * - Difficulty (Schneeflocke 8 J. / Nordpol-Profi 10 J.) & Left/Right hand swap
+ * - Live Top-5 Hall of Fame leaderboard per difficulty
+ */
+export class MainMenuUI {
+  public readonly panel: VRPanel;
+
+  private readonly store: ProfileStore;
+  private readonly actions: MainMenuActions;
+  private handedness: Handedness = 'right';
+
+  constructor(store: ProfileStore, actions: MainMenuActions) {
+    this.store = store;
+    this.actions = actions;
+
+    this.panel = new VRPanel({
+      name: 'MainMenuVRPanel',
+      widthMeters: 2.32,
+      heightMeters: 1.44,
+      canvasWidth: 1320,
+      canvasHeight: 820,
+      position: new THREE.Vector3(0, 1.48, -2.18),
+    });
+
+    this.panel.setRenderer(() => this.render());
+  }
+
+  public setHandedness(handedness: Handedness): void {
+    this.handedness = handedness;
+    this.panel.redraw();
+  }
+
+  public refresh(): void {
+    this.panel.redraw();
+  }
+
+  private render(): void {
+    const active = this.store.getActivePlayer();
+    const diff = active.preferredDifficulty;
+    const mode = this.store.getGameMode();
+    const team = this.store.getTeamProgress();
+
+    this.panel.drawBackground(
+      'OPERATION NORDPOL',
+      'Wähle deinen Namen und rette die geklauten Geschenke!'
+    );
+
+    const ctx = this.panel.getContext();
+
+    // --- LEFT SECTION: Player Profiles (x: 50..740) ---
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8ae9ff';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('WER SPIELT JETZT?', 58, 168);
+
+    // Add & Rename buttons on top-right of player list
+    this.panel.addButton(
+      'btn-add-player',
+      380,
+      144,
+      190,
+      48,
+      '+ Neu',
+      () => this.actions.onOpenNewPlayerKeyboard(),
+      {
+        bg: 'rgba(46, 196, 182, 0.35)',
+        hoverBg: 'rgba(46, 196, 182, 0.72)',
+        border: '#6ef3d6',
+        font: '800 22px system-ui, sans-serif',
+        radius: 12,
+      }
+    );
+
+    this.panel.addButton(
+      'btn-rename-player',
+      582,
+      144,
+      176,
+      48,
+      'Umbenennen',
+      () => this.actions.onOpenRenameKeyboard(active),
+      {
+        bg: 'rgba(255, 255, 255, 0.12)',
+        hoverBg: 'rgba(255, 255, 255, 0.25)',
+        font: '700 21px system-ui, sans-serif',
+        radius: 12,
+      }
+    );
+
+    // Player cards grid (up to 6 visible cards, 2 columns x 3 rows)
+    const profiles = this.store.getProfiles().slice(0, 6);
+    const cardW = 342;
+    const cardH = 74;
+    const cardGapX = 16;
+    const cardGapY = 14;
+
+    for (let i = 0; i < profiles.length; i++) {
+      const p = profiles[i];
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 58 + col * (cardW + cardGapX);
+      const y = 206 + row * (cardH + cardGapY);
+      const isSelected = p.id === active.id;
+      const best = this.store.getPersonalBest(p, p.preferredDifficulty);
+
+      this.panel.addButton(
+        `profile-${p.id}`,
+        x,
+        y,
+        cardW,
+        cardH,
+        `${p.icon}  ${p.name}  (${best} Pkt)`,
+        () => {
+          const picked = this.store.setActivePlayer(p.id);
+          this.actions.onDifficultyChanged(picked.preferredDifficulty);
+          this.panel.redraw();
+        },
+        {
+          bg: isSelected ? 'rgba(255, 209, 102, 0.22)' : 'rgba(255, 255, 255, 0.08)',
+          hoverBg: 'rgba(255, 255, 255, 0.2)',
+          border: isSelected ? p.color : 'rgba(145, 224, 255, 0.25)',
+          active: isSelected,
+          font: '800 24px system-ui, sans-serif',
+          radius: 16,
+        }
+      );
+    }
+
+    // --- SETTINGS SECTION (below player grid) ---
+    const settingsY = 472;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#8ae9ff';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('EINSTELLUNGEN', 58, settingsY);
+
+    // Difficulty buttons
+    this.panel.addButton(
+      'diff-snowflake',
+      58,
+      settingsY + 24,
+      342,
+      62,
+      '❄️ Schneeflocke (8 J.)',
+      () => {
+        this.store.updatePlayer(active.id, { preferredDifficulty: 'snowflake' });
+        this.actions.onDifficultyChanged('snowflake');
+        this.panel.redraw();
+      },
+      {
+        bg: diff === 'snowflake' ? 'rgba(56, 182, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)',
+        hoverBg: 'rgba(56, 182, 255, 0.55)',
+        active: diff === 'snowflake',
+        font: '800 23px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    this.panel.addButton(
+      'diff-pro',
+      416,
+      settingsY + 24,
+      342,
+      62,
+      '⭐ Nordpol-Profi (10 J.)',
+      () => {
+        this.store.updatePlayer(active.id, { preferredDifficulty: 'pro' });
+        this.actions.onDifficultyChanged('pro');
+        this.panel.redraw();
+      },
+      {
+        bg: diff === 'pro' ? 'rgba(255, 159, 28, 0.38)' : 'rgba(255, 255, 255, 0.08)',
+        hoverBg: 'rgba(255, 159, 28, 0.58)',
+        active: diff === 'pro',
+        font: '800 23px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    // Mode + Handedness row
+    const row2Y = settingsY + 100;
+    this.panel.addButton(
+      'mode-solo',
+      58,
+      row2Y,
+      228,
+      62,
+      '🏆 Highscore',
+      () => {
+        this.store.setGameMode('solo');
+        this.actions.onModeChanged('solo');
+        this.panel.redraw();
+      },
+      {
+        bg: mode === 'solo' ? 'rgba(110, 243, 214, 0.3)' : 'rgba(255, 255, 255, 0.08)',
+        hoverBg: 'rgba(110, 243, 214, 0.48)',
+        active: mode === 'solo',
+        font: '800 22px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    this.panel.addButton(
+      'mode-team',
+      298,
+      row2Y,
+      250,
+      62,
+      `🛷 Team (${team.giftsSaved}/${team.goal})`,
+      () => {
+        this.store.setGameMode('team');
+        this.actions.onModeChanged('team');
+        this.panel.redraw();
+      },
+      {
+        bg: mode === 'team' ? 'rgba(255, 107, 157, 0.35)' : 'rgba(255, 255, 255, 0.08)',
+        hoverBg: 'rgba(255, 107, 157, 0.55)',
+        active: mode === 'team',
+        font: '800 21px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    this.panel.addButton(
+      'toggle-hand',
+      560,
+      row2Y,
+      198,
+      62,
+      this.handedness === 'right' ? '✋ Rechts' : '🤚 Links',
+      () => {
+        this.handedness = this.actions.onToggleHandedness();
+        this.panel.redraw();
+      },
+      {
+        bg: 'rgba(255, 255, 255, 0.1)',
+        hoverBg: 'rgba(255, 255, 255, 0.24)',
+        font: '700 21px system-ui, sans-serif',
+        radius: 14,
+      }
+    );
+
+    // --- RIGHT SECTION: Highscores / Team Box (x: 790..1262) ---
+    drawRoundedRect(ctx, 790, 144, 472, 492, 20);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.32)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 26px system-ui, sans-serif';
+    const boardTitle =
+      diff === 'pro' ? '🏆 TOP 5 • NORDPOL-PROFI' : '🏆 TOP 5 • SCHNEEFLOCKE';
+    ctx.fillText(boardTitle, 1026, 184, 440);
+
+    const scores = this.store.getHighscores(diff, 5);
+    if (scores.length === 0) {
+      ctx.fillStyle = '#b9d4ee';
+      ctx.font = '600 23px system-ui, sans-serif';
+      ctx.fillText('Noch keine Rekorde!', 1026, 300);
+      ctx.fillText('Starte die erste Runde!', 1026, 338);
+    } else {
+      const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
+      for (let i = 0; i < scores.length; i++) {
+        const entry = scores[i];
+        const y = 236 + i * 66;
+        drawRoundedRect(ctx, 814, y - 24, 424, 54, 12);
+        ctx.fillStyle = i === 0 ? 'rgba(255, 209, 102, 0.16)' : 'rgba(255, 255, 255, 0.05)';
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 24px system-ui, sans-serif';
+        ctx.fillText(`${medals[i]} ${entry.icon} ${entry.playerName}`, 830, y + 3, 250);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#ffd166';
+        ctx.font = '800 26px system-ui, sans-serif';
+        ctx.fillText(`${entry.score}`, 1222, y + 3);
+      }
+    }
+
+    // Team Sleigh mini banner at bottom of right box
+    if (mode === 'team') {
+      const pct = Math.min(1, team.giftsSaved / Math.max(1, team.goal));
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ff8fab';
+      ctx.font = '800 20px system-ui, sans-serif';
+      ctx.fillText(`Schwestern-Schlitten: ${team.giftsSaved} / ${team.goal}`, 816, 566);
+
+      drawRoundedRect(ctx, 816, 586, 310, 22, 11);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fill();
+      if (pct > 0) {
+        drawRoundedRect(ctx, 816, 586, Math.max(22, 310 * pct), 22, 11);
+        ctx.fillStyle = '#6ef3d6';
+        ctx.fill();
+      }
+
+      if (team.giftsSaved > 0) {
+        this.panel.addButton(
+          'btn-reset-team',
+          1138,
+          574,
+          104,
+          44,
+          'Neu',
+          () => {
+            this.store.resetTeamSleigh();
+            this.actions.onResetTeamSleigh();
+            this.panel.redraw();
+          },
+          {
+            bg: 'rgba(255, 255, 255, 0.12)',
+            hoverBg: 'rgba(239, 71, 111, 0.7)',
+            font: '700 20px system-ui, sans-serif',
+            radius: 10,
+          }
+        );
+      }
+    }
+
+    // --- BOTTOM HERO START BUTTON ---
+    this.panel.addButton(
+      'btn-start-round',
+      210,
+      676,
+      900,
+      98,
+      `▶   RUNDE STARTEN als ${active.icon} ${active.name}!`,
+      () => this.actions.onStartRound(),
+      {
+        bg: '#ff5964',
+        hoverBg: '#ff7b54',
+        border: '#ffd166',
+        font: '900 36px system-ui, sans-serif',
+        radius: 22,
+      }
+    );
+  }
+}

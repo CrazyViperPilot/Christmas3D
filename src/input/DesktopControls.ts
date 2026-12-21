@@ -107,6 +107,16 @@ export class DesktopControls {
     return { origin: this.tmpWorldPos.clone(), direction: dir };
   }
 
+  /** Pure camera-through-cursor ray for accurate 3D VRPanel hover & clicking on Desktop. */
+  public getPointerRay(): { origin: THREE.Vector3; direction: THREE.Vector3 } {
+    this.camera.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    return {
+      origin: this.raycaster.ray.origin.clone(),
+      direction: this.raycaster.ray.direction.clone().normalize(),
+    };
+  }
+
   public update(dt: number, elapsed: number): void {
     if (!this.enabled) return;
 

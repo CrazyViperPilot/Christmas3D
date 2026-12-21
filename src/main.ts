@@ -6,13 +6,19 @@ import { StateMachine } from './core/StateMachine';
 import { InputManager } from './input/InputManager';
 import { ParticleBurstPool } from './gameplay/ParticleBurstPool';
 import { SnowballLauncher } from './gameplay/SnowballLauncher';
-import { GiftManager } from './gameplay/Gift';
+import { GiftManager, pickGiftPalette } from './gameplay/Gift';
 import { GoblinManager } from './gameplay/Goblin';
 import { StarLasso } from './gameplay/StarLasso';
-import { ScoreManager, RoundResult } from './gameplay/ScoreManager';
+import { ScoreManager } from './gameplay/ScoreManager';
 import { SnowmanBoss } from './gameplay/SnowmanBoss';
 import { WaveDirector } from './gameplay/WaveDirector';
+import { ProfileStore } from './persistence/ProfileStore';
 import { DiegeticHUD } from './ui/DiegeticHUD';
+import { MainMenuUI } from './ui/MainMenuUI';
+import { VRKeyboard } from './ui/VRKeyboard';
+import { RoundSummaryUI } from './ui/RoundSummaryUI';
+import { PassHeadsetUI } from './ui/PassHeadsetUI';
+import { VRPanel } from './ui/VRPanel';
 import { WinterWorld } from './world/WinterWorld';
 import { Sleigh } from './world/Sleigh';
 import { WorldProps } from './world/Props';
@@ -21,23 +27,18 @@ async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement | null;
   const crosshair = document.getElementById('crosshair') as HTMLDivElement | null;
   const overlay = document.getElementById('overlay') as HTMLDivElement | null;
-  const summaryOverlay = document.getElementById('round-summary') as HTMLDivElement | null;
-  const summaryAwardTitle = document.getElementById('summary-award-title') as HTMLHeadingElement | null;
-  const summaryAwardDesc = document.getElementById('summary-award-desc') as HTMLParagraphElement | null;
-  const summaryScore = document.getElementById('summary-score') as HTMLElement | null;
-  const summaryGifts = document.getElementById('summary-gifts') as HTMLElement | null;
-  const summaryAcc = document.getElementById('summary-acc') as HTMLElement | null;
-  const summaryCombo = document.getElementById('summary-combo') as HTMLElement | null;
-  const btnReplay = document.getElementById('btn-replay') as HTMLButtonElement | null;
+  const prepProfilesEl = document.getElementById('prep-profiles') as HTMLDivElement | null;
+  const prepAddForm = document.getElementById('prep-add-form') as HTMLFormElement | null;
+  const prepNameInput = document.getElementById('prep-name-input') as HTMLInputElement | null;
 
   const desktopHud = document.getElementById('desktop-hud') as HTMLDivElement | null;
+  const hudPlayer = document.getElementById('hud-player') as HTMLDivElement | null;
   const hudPhase = document.getElementById('hud-phase') as HTMLDivElement | null;
   const hudHits = document.getElementById('hud-hits') as HTMLDivElement | null;
   const btnVR = document.getElementById('btn-vr') as HTMLButtonElement | null;
   const btnHudVR = document.getElementById('btn-hud-vr') as HTMLButtonElement | null;
   const btnDesktop = document.getElementById('btn-desktop') as HTMLButtonElement | null;
-  const btnDifficulty = document.getElementById('btn-difficulty') as HTMLButtonElement | null;
-  const btnHand = document.getElementById('btn-hand') as HTMLButtonElement | null;
+  const btnMenu3D = document.getElementById('btn-menu-3d') as HTMLButtonElement | null;
   const btnBoss = document.getElementById('btn-boss') as HTMLButtonElement | null;
   const xrStatus = document.getElementById('xr-status') as HTMLParagraphElement | null;
 
@@ -45,22 +46,17 @@ async function bootstrap(): Promise<void> {
     !canvas ||
     !crosshair ||
     !overlay ||
-    !summaryOverlay ||
-    !summaryAwardTitle ||
-    !summaryAwardDesc ||
-    !summaryScore ||
-    !summaryGifts ||
-    !summaryAcc ||
-    !summaryCombo ||
-    !btnReplay ||
+    !prepProfilesEl ||
+    !prepAddForm ||
+    !prepNameInput ||
     !desktopHud ||
+    !hudPlayer ||
     !hudPhase ||
     !hudHits ||
     !btnVR ||
     !btnHudVR ||
     !btnDesktop ||
-    !btnDifficulty ||
-    !btnHand ||
+    !btnMenu3D ||
     !btnBoss ||
     !xrStatus
   ) {
@@ -70,6 +66,7 @@ async function bootstrap(): Promise<void> {
   const bus = new EventBus();
   const stateMachine = new StateMachine(bus, 'MENU');
   const engine = new Engine(canvas, bus);
+  const store = new ProfileStore();
 
   // Paket 1: Snowy clearing, sleigh & props
   const winterWorld = new WinterWorld(engine.scene);
@@ -78,15 +75,13 @@ async function bootstrap(): Promise<void> {
   engine.scene.add(sleigh.group);
   engine.scene.add(props.group);
 
-  // Paket 2–4: Controls, Candy-Cane Launcher, Goblins, Gifts & Star Lasso
+  // Paket 2–5: Controls, Launcher, Goblins, Gifts, StarLasso, Boss & WaveDirector
   const input = new InputManager(engine, bus);
   const particles = new ParticleBurstPool(engine.scene);
   const launcher = new SnowballLauncher(engine.scene, bus, input, particles);
   const gifts = new GiftManager(particles);
   const goblins = new GoblinManager(bus, launcher, gifts, particles, props.hidingSpots);
   const starLasso = new StarLasso(engine.scene, bus, input, gifts, sleigh, particles);
-
-  // Paket 5: ScoreManager, Giant Snowman Boss & 3-Phase WaveDirector
   const scoreManager = new ScoreManager(bus);
   const snowmanBoss = new SnowmanBoss(engine.scene, bus, launcher, gifts, particles);
   const waveDirector = new WaveDirector({
@@ -107,7 +102,170 @@ async function bootstrap(): Promise<void> {
   engine.scene.add(snowmanBoss.group);
   engine.scene.add(hudSign.group);
 
+  // Paket 6: Full 3D Spatial VR UI (Main Menu, German VR Keyboard, Summary, Pass-Headset)
+  const vrKeyboard = new VRKeyboard();
+  let mainMenuUI!: MainMenuUI;
+  let roundSummaryUI!: RoundSummaryUI;
+  let passHeadsetUI!: PassHeadsetUI;
+
+  const syncDifficultyFromActivePlayer = (diff?: DifficultyId): void => {
+    const active = store.getActivePlayer();
+    const targetDiff = diff ?? active.preferredDifficulty;
+    launcher.setDifficulty(targetDiff);
+    waveDirector.setDifficulty(targetDiff);
+  };
+
+  const syncSleighForTeamMode = (): void => {
+    if (store.getGameMode() !== 'team') return;
+    sleigh.clearSavedGifts();
+    const count = Math.min(24, store.getTeamProgress().giftsSaved);
+    for (let i = 0; i < count; i++) {
+      const pal = pickGiftPalette(i % 5 === 4 ? 'gold' : 'normal');
+      sleigh.addSavedGiftVisual(pal.boxColor, pal.ribbonColor, 0.28);
+    }
+  };
+
+  const hideAll3DPanels = (): void => {
+    mainMenuUI.panel.setVisible(false);
+    vrKeyboard.close();
+    roundSummaryUI.hide();
+    passHeadsetUI.hide();
+  };
+
+  const getVisible3DPanels = (): VRPanel[] => {
+    const all = [mainMenuUI.panel, vrKeyboard.panel, roundSummaryUI.panel, passHeadsetUI.panel];
+    return all.filter((p) => p.isVisible());
+  };
+
+  const updateHUDVisibilityForState = (): void => {
+    const inGameplay = stateMachine.state === 'PLAYING' || stateMachine.state === 'BOSS';
+    const htmlOverlayOpen = !overlay.classList.contains('hidden');
+    if (!engine.isInXR()) {
+      crosshair.classList.toggle('hidden', !inGameplay || htmlOverlayOpen);
+      btnBoss.classList.toggle('hidden', !inGameplay);
+      // Keep first-person hand tools crisp during gameplay and hidden while clicking 3D menus
+      launcher.toolGroup.visible = inGameplay && !htmlOverlayOpen;
+      starLasso.toolGroup.visible = inGameplay && !htmlOverlayOpen;
+    }
+  };
+
+  const openMainMenu3D = (): void => {
+    waveDirector.stopRound();
+    hideAll3DPanels();
+    stateMachine.transition('MENU');
+    syncDifficultyFromActivePlayer();
+    mainMenuUI.refresh();
+    mainMenuUI.panel.setVisible(true);
+    updateHUDVisibilityForState();
+    refreshHUD('Wähle deinen Namen im 3D-Menü!');
+  };
+
+  const startActivePlayerRound = (): void => {
+    const active = store.getActivePlayer();
+    syncDifficultyFromActivePlayer(active.preferredDifficulty);
+    hideAll3DPanels();
+
+    const isTeam = store.getGameMode() === 'team';
+    if (isTeam) {
+      syncSleighForTeamMode();
+    }
+    waveDirector.startNewRound(!isTeam);
+    updateHUDVisibilityForState();
+    refreshHUD(`Los geht's, ${active.name}! Hol die Geschenke!`);
+  };
+
+  mainMenuUI = new MainMenuUI(store, {
+    onStartRound: () => startActivePlayerRound(),
+    onOpenNewPlayerKeyboard: () => {
+      mainMenuUI.panel.setVisible(false);
+      vrKeyboard.open({
+        title: 'Neue Spielerin anlegen',
+        onSave: ({ name, icon, color }) => {
+          store.createPlayer(name, icon, color, 'snowflake');
+          renderPrepProfiles();
+          openMainMenu3D();
+        },
+        onCancel: () => openMainMenu3D(),
+      });
+    },
+    onOpenRenameKeyboard: (player) => {
+      mainMenuUI.panel.setVisible(false);
+      vrKeyboard.open({
+        title: `${player.name} umbenennen`,
+        initialName: player.name,
+        initialIcon: player.icon,
+        initialColor: player.color,
+        onSave: ({ name, icon, color }) => {
+          store.updatePlayer(player.id, { name, icon, color });
+          renderPrepProfiles();
+          openMainMenu3D();
+        },
+        onCancel: () => openMainMenu3D(),
+      });
+    },
+    onDifficultyChanged: (diff) => {
+      syncDifficultyFromActivePlayer(diff);
+      renderPrepProfiles();
+      refreshHUD();
+    },
+    onModeChanged: (mode) => {
+      if (mode === 'team') syncSleighForTeamMode();
+      else sleigh.clearSavedGifts();
+      refreshHUD();
+    },
+    onToggleHandedness: () => input.toggleHandedness(),
+    onResetTeamSleigh: () => {
+      sleigh.clearSavedGifts();
+      refreshHUD();
+    },
+  });
+
+  roundSummaryUI = new RoundSummaryUI(store, {
+    onPassToNextPlayer: (nextPlayer) => {
+      roundSummaryUI.hide();
+      stateMachine.transition('PASS_HEADSET');
+      passHeadsetUI.show(nextPlayer);
+      updateHUDVisibilityForState();
+      refreshHUD(`Brille weitergeben an ${nextPlayer.name}!`);
+    },
+    onReplaySamePlayer: () => startActivePlayerRound(),
+    onBackToMenu: () => openMainMenu3D(),
+  });
+
+  passHeadsetUI = new PassHeadsetUI(store, {
+    onConfirmNextPlayer: (player) => {
+      store.setActivePlayer(player.id);
+      renderPrepProfiles();
+      startActivePlayerRound();
+    },
+    onChooseOtherPlayer: () => openMainMenu3D(),
+  });
+
+  engine.scene.add(
+    mainMenuUI.panel.group,
+    vrKeyboard.panel.group,
+    roundSummaryUI.panel.group,
+    passHeadsetUI.panel.group
+  );
+
+  // Route trigger/mouse clicks to visible 3D VRPanels so menus never fire snowballs!
+  input.setUIClickInterceptor((ray) => {
+    const visiblePanels = getVisible3DPanels();
+    if (visiblePanels.length === 0) return false;
+
+    for (const panel of visiblePanels) {
+      if (panel.handleClick(ray.origin, ray.direction)) {
+        return true;
+      }
+    }
+    // Block snowball fire whenever a 3D UI menu panel is open
+    return true;
+  });
+
+  // Start hidden behind the HTML landing card until the user clicks VR or Browser
   input.setDesktopEnabled(false);
+  hideAll3DPanels();
+  syncDifficultyFromActivePlayer();
 
   let currentHint = 'Klick/Trigger: Werfen • E/2. Hand: Sternen-Lasso!';
   let lastDisplayedSecond = -1;
@@ -121,29 +279,80 @@ async function bootstrap(): Promise<void> {
 
   const refreshHUD = (hint?: string): void => {
     if (hint) currentHint = hint;
+    const active = store.getActivePlayer();
     const score = scoreManager.getScore();
     const saved = scoreManager.getGiftsSaved();
     const combo = scoreManager.getCombo();
     const remSec = waveDirector.getTimeRemainingSeconds();
+    const inGame = waveDirector.isRunning();
 
-    hudPhase.textContent = `${waveDirector.getPhaseLabel()} • ${formatTimer(remSec)}`;
+    hudPlayer.textContent = `${active.icon} ${active.name}`;
+    hudPlayer.style.borderColor = active.color;
+
+    if (inGame) {
+      hudPhase.textContent = `${waveDirector.getPhaseLabel()} • ${formatTimer(remSec)}`;
+    } else if (stateMachine.state === 'PASS_HEADSET') {
+      hudPhase.textContent = 'Brille weitergeben';
+    } else if (stateMachine.state === 'ROUND_END') {
+      hudPhase.textContent = 'Runde geschafft! ✨';
+    } else {
+      hudPhase.textContent = '3D-Hauptmenü';
+    }
+
     hudHits.textContent = `Punkte: ${score} • Schlitten: ${saved} • Kombo: ${
       combo > 1 ? `x${combo}` : '-'
     }`;
 
     hudSign.updateState({
-      title: waveDirector.getPhaseLabel().toUpperCase(),
+      title: inGame ? waveDirector.getPhaseLabel().toUpperCase() : 'OPERATION NORDPOL',
+      playerName: `${active.icon} ${active.name}`,
       goblinsHit: scoreManager.getGoblinsHit(),
       giftsInSnow: gifts.getActiveCount(),
       giftsSaved: saved,
       score,
       combo,
-      timeRemainingSec: remSec,
+      timeRemainingSec: inGame ? remSec : undefined,
       statusHint: currentHint,
     });
   };
-  refreshHUD();
 
+  // HTML Landing Profile Preparation Strip
+  const renderPrepProfiles = (): void => {
+    const profiles = store.getProfiles();
+    const active = store.getActivePlayer();
+    prepProfilesEl.innerHTML = '';
+
+    for (const p of profiles) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `profile-chip${p.id === active.id ? ' active' : ''}`;
+      btn.style.borderColor = p.id === active.id ? p.color : '';
+      btn.textContent = `${p.icon} ${p.name}`;
+      btn.addEventListener('click', () => {
+        store.setActivePlayer(p.id);
+        syncDifficultyFromActivePlayer();
+        renderPrepProfiles();
+        mainMenuUI.refresh();
+        refreshHUD();
+      });
+      prepProfilesEl.appendChild(btn);
+    }
+  };
+  renderPrepProfiles();
+
+  prepAddForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = prepNameInput.value.trim();
+    if (!val) return;
+    store.createPlayer(val);
+    prepNameInput.value = '';
+    syncDifficultyFromActivePlayer();
+    renderPrepProfiles();
+    mainMenuUI.refresh();
+    refreshHUD();
+  });
+
+  // Gameplay event reactions
   bus.on('wave:changed', ({ phase }) => {
     if (phase === 1) {
       refreshHUD('Triff Kobolde & wirf Geschenke in den Schlitten!');
@@ -187,31 +396,20 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  bus.on('combo:changed', () => {
-    refreshHUD();
-  });
-
-  const showRoundSummary = (result: RoundResult): void => {
-    summaryAwardTitle.textContent = result.award.title;
-    summaryAwardDesc.textContent = result.award.description;
-    summaryScore.textContent = `${result.score}`;
-    summaryGifts.textContent = `${result.giftsSaved}`;
-    summaryAcc.textContent = `${result.accuracyPercent}%`;
-    summaryCombo.textContent = `x${Math.max(1, result.maxCombo)}`;
-
-    if (!engine.isInXR()) {
-      desktopHud.classList.add('hidden');
-      crosshair.classList.add('hidden');
-      input.setDesktopEnabled(false);
-      summaryOverlay.classList.remove('hidden');
-    } else {
-      // In VR (until Paket 6's 3D RoundSummaryUI arrives), restart cleanly after fireworks
-      refreshHUD(`${result.award.title}! ${result.score} Punkte!`);
-    }
-  };
+  bus.on('combo:changed', () => refreshHUD());
 
   waveDirector.setRoundFinishedHandler((result) => {
-    showRoundSummary(result);
+    const savedRecord = store.recordRoundResult(result);
+    renderPrepProfiles();
+    mainMenuUI.refresh();
+    roundSummaryUI.show({
+      player: savedRecord.player,
+      result,
+      isNewPersonalBest: savedRecord.isNewPersonalBest,
+      teamGoalReachedNow: savedRecord.teamGoalReachedNow,
+    });
+    updateHUDVisibilityForState();
+    refreshHUD(`${savedRecord.player.name}: ${result.award.title}! (${result.score} Pkt)`);
   });
 
   engine.addUpdatable((dt, elapsed) => {
@@ -228,6 +426,15 @@ async function bootstrap(): Promise<void> {
     scoreManager.update(dt);
     particles.update(dt);
 
+    // Update 3D VR UI hover pointer dot when any panel is visible
+    const visiblePanels = getVisible3DPanels();
+    if (visiblePanels.length > 0 && (engine.isInXR() || overlay.classList.contains('hidden'))) {
+      const uiRay = input.getUIRay();
+      for (const panel of visiblePanels) {
+        panel.updateHover(uiRay.origin, uiRay.direction);
+      }
+    }
+
     if (waveDirector.isRunning()) {
       const sec = Math.ceil(waveDirector.getTimeRemainingSeconds());
       if (sec !== lastDisplayedSecond) {
@@ -238,6 +445,7 @@ async function bootstrap(): Promise<void> {
   });
 
   engine.start();
+  refreshHUD();
 
   // Check WebXR capability (Meta Quest 3 Browser)
   const vrSupported = await engine.checkVRSupport();
@@ -250,38 +458,33 @@ async function bootstrap(): Promise<void> {
     btnVR.disabled = true;
     btnVR.textContent = 'WebXR nur in VR-Brille verfügbar';
     xrStatus.textContent =
-      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder spiele eine komplette Runde im Browser.';
+      'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für echtes VR – oder teste das komplette 3D-Menü direkt im Browser.';
   }
 
-  const startDesktopRound = (): void => {
+  const enterDesktop3DMenu = (): void => {
     overlay.classList.add('hidden');
-    summaryOverlay.classList.add('hidden');
     desktopHud.classList.remove('hidden');
-    crosshair.classList.remove('hidden');
     input.setDesktopEnabled(true);
-    waveDirector.startNewRound(true);
-    refreshHUD();
+    openMainMenu3D();
   };
 
-  const pauseToMenu = (): void => {
+  const showHtmlLanding = (): void => {
+    waveDirector.stopRound();
+    hideAll3DPanels();
     overlay.classList.remove('hidden');
-    summaryOverlay.classList.add('hidden');
     desktopHud.classList.add('hidden');
     crosshair.classList.add('hidden');
     input.setDesktopEnabled(false);
-    waveDirector.stopRound();
-    stateMachine.transition('MENU');
+    renderPrepProfiles();
   };
 
   const startVR = async (): Promise<void> => {
     const started = await engine.enterVR();
     if (started) {
       overlay.classList.add('hidden');
-      summaryOverlay.classList.add('hidden');
       desktopHud.classList.add('hidden');
       crosshair.classList.add('hidden');
-      waveDirector.startNewRound(true);
-      refreshHUD();
+      openMainMenu3D();
     }
   };
 
@@ -294,55 +497,41 @@ async function bootstrap(): Promise<void> {
   });
 
   btnDesktop.addEventListener('click', () => {
-    startDesktopRound();
+    enterDesktop3DMenu();
   });
 
-  btnReplay.addEventListener('click', () => {
-    startDesktopRound();
-  });
-
-  btnDifficulty.addEventListener('click', () => {
-    const next: DifficultyId = launcher.getDifficulty() === 'snowflake' ? 'pro' : 'snowflake';
-    launcher.setDifficulty(next);
-    waveDirector.setDifficulty(next);
-    btnDifficulty.textContent =
-      next === 'snowflake' ? 'Schneeflocke (8 J.)' : 'Nordpol-Profi (10 J.)';
-  });
-
-  btnHand.addEventListener('click', () => {
-    const next = input.toggleHandedness();
-    btnHand.textContent = next === 'right' ? 'Werfer: Rechts' : 'Werfer: Links';
+  btnMenu3D.addEventListener('click', () => {
+    openMainMenu3D();
   });
 
   btnBoss.addEventListener('click', () => {
     waveDirector.skipToBoss();
+    updateHUDVisibilityForState();
   });
 
   bus.on('xr:session-end', () => {
-    pauseToMenu();
+    showHtmlLanding();
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape' && !engine.isInXR()) {
-      const currentlyPlaying =
-        overlay.classList.contains('hidden') && summaryOverlay.classList.contains('hidden');
-      if (currentlyPlaying) {
-        pauseToMenu();
+    if (engine.isInXR() || vrKeyboard.panel.isVisible()) return;
+    if (e.code === 'Escape') {
+      if (!overlay.classList.contains('hidden')) {
+        enterDesktop3DMenu();
+      } else if (stateMachine.state === 'PLAYING' || stateMachine.state === 'BOSS') {
+        openMainMenu3D();
       } else {
-        startDesktopRound();
+        showHtmlLanding();
       }
     } else if (
       e.code === 'KeyB' &&
-      !engine.isInXR() &&
-      overlay.classList.contains('hidden') &&
-      summaryOverlay.classList.contains('hidden')
+      (stateMachine.state === 'PLAYING' || stateMachine.state === 'BOSS')
     ) {
       waveDirector.skipToBoss();
+      updateHUDVisibilityForState();
     } else if (
       e.code === 'KeyT' &&
-      !engine.isInXR() &&
-      overlay.classList.contains('hidden') &&
-      summaryOverlay.classList.contains('hidden')
+      (stateMachine.state === 'PLAYING' || stateMachine.state === 'BOSS')
     ) {
       launcher.activateTurbo(6.5);
     }

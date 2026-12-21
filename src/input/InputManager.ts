@@ -27,6 +27,7 @@ export class InputManager {
 
   private launcherObject: THREE.Object3D | null = null;
   private lassoObject: THREE.Object3D | null = null;
+  private uiClickInterceptor: ((ray: FireEvent) => boolean) | null = null;
 
   constructor(engine: Engine, bus: EventBus) {
     this.engine = engine;
@@ -34,9 +35,23 @@ export class InputManager {
 
     const callbacks = {
       onFireLauncher: (origin: THREE.Vector3, direction: THREE.Vector3) => {
+        if (this.uiClickInterceptor) {
+          const uiRay = this.getUIRay();
+          if (this.uiClickInterceptor(uiRay)) {
+            this.pulseLauncherHaptic(0.22, 28);
+            return;
+          }
+        }
         for (const cb of this.fireListeners) cb({ origin, direction });
       },
       onLassoStart: () => {
+        if (this.uiClickInterceptor && this.engine.isInXR()) {
+          const lassoRay = this.getLassoPose();
+          if (this.uiClickInterceptor(lassoRay)) {
+            this.pulseLassoHaptic(0.22, 28);
+            return;
+          }
+        }
         for (const cb of this.lassoStartListeners) cb();
       },
       onLassoEnd: () => {
@@ -124,6 +139,18 @@ export class InputManager {
       if (xrPose) return xrPose;
     }
     return this.desktop.getLauncherPose();
+  }
+
+  public setUIClickInterceptor(handler: ((ray: FireEvent) => boolean) | null): void {
+    this.uiClickInterceptor = handler;
+  }
+
+  public getUIRay(): FireEvent {
+    if (this.engine.isInXR()) {
+      const xrPose = this.xr.getPoseForRole('launcher') ?? this.xr.getPoseForRole('lasso');
+      if (xrPose) return xrPose;
+    }
+    return this.desktop.getPointerRay();
   }
 
   public getLassoPose(): FireEvent {
