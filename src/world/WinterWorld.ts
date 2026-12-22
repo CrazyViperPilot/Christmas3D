@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from '../core/Config';
+import { AuroraSky } from './AuroraSky';
+import { FairyLights } from './FairyLights';
+import { buildForegroundDecor } from './foregroundDecor';
+import { HeroTree } from './HeroTree';
+import { SnowGlitter } from './SnowGlitter';
 
 interface SnowParticleData {
   x: number;
@@ -15,16 +20,18 @@ interface SnowParticleData {
  * - Animated Aurora Borealis sky dome + glowing moon + twinkling stars
  * - Sculpted snowy clearing with rolling winter hills
  * - Instanced low-poly snow-dusted pine forest (minimal draw calls for Quest 3)
- * - Hero decorated Christmas tree with glowing star and ornaments
+ * - Hero decorated Christmas tree with fairy lights, parcels and small firs around it
+ * - Glittering snow
  * - Instanced falling snowflakes
  */
 export class WinterWorld {
   public readonly group: THREE.Group;
   public readonly backdropGroup: THREE.Group;
 
-  private auroraMaterial!: THREE.ShaderMaterial;
-  private heroStar!: THREE.Mesh;
-  private ornamentMeshes: THREE.Mesh[] = [];
+  private readonly auroraSky = new AuroraSky();
+  private readonly heroTree = new HeroTree();
+  private readonly fairyLights = new FairyLights();
+  private readonly snowGlitter = new SnowGlitter();
   private snowMesh!: THREE.InstancedMesh;
   private readonly snowData: SnowParticleData[] = [];
   private readonly dummy = new THREE.Object3D();
@@ -38,11 +45,16 @@ export class WinterWorld {
     this.backdropGroup.name = 'WinterWorldBackdrop';
 
     this.setupLighting(scene);
-    this.buildSkyAndAurora();
+    this.group.add(this.auroraSky.mesh);
     this.buildMoonAndStars();
     this.buildSnowGround();
     this.buildInstancedForest();
-    this.buildHeroChristmasTree();
+    this.group.add(
+      this.heroTree.group,
+      this.fairyLights.mesh,
+      this.snowGlitter.points,
+      buildForegroundDecor()
+    );
 
     // Move all opaque VR environment elements into backdropGroup so Mixed Reality hides them cleanly
     while (this.group.children.length > 0) {
@@ -55,21 +67,10 @@ export class WinterWorld {
   }
 
   public update(dt: number, elapsed: number): void {
-    if (this.auroraMaterial) {
-      this.auroraMaterial.uniforms.uTime.value = elapsed;
-    }
-
-    if (this.heroStar) {
-      this.heroStar.rotation.y = elapsed * 0.9;
-      const pulse = 1 + Math.sin(elapsed * 3.2) * 0.08;
-      this.heroStar.scale.setScalar(pulse);
-    }
-
-    // Soft holiday twinkle on hero tree ornaments
-    for (let i = 0; i < this.ornamentMeshes.length; i++) {
-      const mat = this.ornamentMeshes[i].material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = 0.45 + Math.sin(elapsed * 3.5 + i * 0.9) * 0.35;
-    }
+    this.auroraSky.update(dt, elapsed);
+    this.heroTree.update(elapsed);
+    this.fairyLights.update(elapsed);
+    this.snowGlitter.update(elapsed);
 
     // Update falling snow instances
     for (let i = 0; i < this.snowData.length; i++) {
@@ -87,6 +88,11 @@ export class WinterWorld {
       this.snowMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.snowMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Lets the aurora shine twice as bright for a few seconds, e.g. after beating the boss. */
+  public celebrate(): void {
+    this.auroraSky.celebrate();
   }
 
   private setupLighting(scene: THREE.Scene): void {
@@ -113,57 +119,6 @@ export class WinterWorld {
     const warmFill = new THREE.DirectionalLight(0xffd9a0, 0.45);
     warmFill.position.set(8, 7, 10);
     scene.add(warmFill);
-  }
-
-  private buildSkyAndAurora(): void {
-    const skyGeo = new THREE.SphereGeometry(92, 28, 18);
-    this.auroraMaterial = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        uTime: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        varying vec3 vWorldPos;
-
-        void main() {
-          vec3 dir = normalize(vWorldPos);
-          float h = clamp(dir.y, 0.0, 1.0);
-
-          // Rich Arctic twilight night sky gradient
-          vec3 horizon = vec3(0.07, 0.16, 0.34);
-          vec3 zenith  = vec3(0.015, 0.035, 0.11);
-          vec3 col = mix(horizon, zenith, pow(h, 0.65));
-
-          // Flowing Aurora Borealis ribbons in the upper sky
-          float bandHeight = smoothstep(0.14, 0.42, h) * (1.0 - smoothstep(0.55, 0.92, h));
-          float wave1 = sin(dir.x * 5.0 + dir.z * 2.5 + uTime * 0.35);
-          float wave2 = sin(dir.x * 9.5 - dir.z * 4.0 - uTime * 0.25) * 0.5;
-          float curtain = smoothstep(0.15, 0.95, 0.5 + 0.5 * sin(dir.z * 4.2 + wave1 + wave2));
-          float shimmer = 0.65 + 0.35 * sin(dir.x * 14.0 + uTime * 0.9);
-
-          vec3 auroraMint   = vec3(0.18, 0.92, 0.68);
-          vec3 auroraViolet = vec3(0.52, 0.32, 0.95);
-          vec3 auroraCol = mix(auroraMint, auroraViolet, smoothstep(0.32, 0.68, h));
-
-          col += auroraCol * bandHeight * curtain * shimmer * 0.55;
-
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-
-    const skyDome = new THREE.Mesh(skyGeo, this.auroraMaterial);
-    this.group.add(skyDome);
   }
 
   private buildMoonAndStars(): void {
@@ -327,92 +282,6 @@ export class WinterWorld {
     }
 
     this.group.add(trunks, tier1, tier2, caps);
-  }
-
-  private buildHeroChristmasTree(): void {
-    const tree = new THREE.Group();
-    tree.name = 'HeroChristmasTree';
-    tree.position.set(-3.6, 0, -8.0);
-
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.38, 1.1, 10),
-      new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.9 })
-    );
-    trunk.position.y = 0.55;
-    trunk.castShadow = true;
-    tree.add(trunk);
-
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x166347, roughness: 0.78 });
-    const tiers = [
-      { y: 1.85, r: 1.85, h: 2.1, baubles: 8 },
-      { y: 3.1, r: 1.42, h: 1.85, baubles: 7 },
-      { y: 4.2, r: 0.98, h: 1.55, baubles: 5 },
-      { y: 5.05, r: 0.56, h: 1.1, baubles: 4 },
-    ];
-
-    for (const t of tiers) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 12), foliageMat);
-      cone.position.y = t.y;
-      cone.castShadow = true;
-      cone.receiveShadow = true;
-      tree.add(cone);
-    }
-
-    // Glowing golden star topper
-    this.heroStar = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.36, 0),
-      new THREE.MeshStandardMaterial({
-        color: 0xffe066,
-        emissive: 0xffb703,
-        emissiveIntensity: 1.4,
-        roughness: 0.2,
-      })
-    );
-    this.heroStar.position.y = 5.82;
-    tree.add(this.heroStar);
-
-    // Colorful twinkling baubles snapped accurately onto each cone tier slope
-    const ornamentColors = [0xff4d6d, 0xffd166, 0x38b6ff, 0xff8fab, 0x6ef3d6];
-    const baubleGeo = new THREE.SphereGeometry(0.105, 10, 8);
-    let colorIdx = 0;
-
-    for (let ti = 0; ti < tiers.length; ti++) {
-      const tier = tiers[ti];
-      const baseY = tier.y - tier.h / 2;
-      for (let b = 0; b < tier.baubles; b++) {
-        // Place baubles at 18%–36% up each cone so they hug the lush outer branches
-        const fracUp = 0.16 + ((b % 2) * 0.14);
-        const y = baseY + fracUp * tier.h;
-        const coneRadiusAtY = tier.r * (1 - fracUp);
-        const angle = (b / tier.baubles) * Math.PI * 2 + ti * 0.65;
-        const color = ornamentColors[colorIdx++ % ornamentColors.length];
-
-        const bauble = new THREE.Mesh(
-          baubleGeo,
-          new THREE.MeshStandardMaterial({
-            color,
-            emissive: color,
-            emissiveIntensity: 0.65,
-            roughness: 0.25,
-            metalness: 0.3,
-          })
-        );
-        bauble.position.set(
-          Math.cos(angle) * (coneRadiusAtY - 0.02),
-          y,
-          Math.sin(angle) * (coneRadiusAtY - 0.02)
-        );
-        tree.add(bauble);
-        this.ornamentMeshes.push(bauble);
-      }
-    }
-
-    // Warm festive tree glow
-    const treeGlow = new THREE.PointLight(0xffcf70, 2.8, 11, 1.5);
-    treeGlow.position.set(0, 3.2, 0.8);
-    tree.add(treeGlow);
-
-    this.group.add(tree);
   }
 
   private buildFallingSnow(): void {
