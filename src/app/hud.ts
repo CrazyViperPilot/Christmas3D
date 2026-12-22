@@ -107,8 +107,10 @@ export class Hud {
     const { state } = stateMachine;
     const inRound = state === 'PLAYING' || state === 'BOSS';
     const toolsInHand = (inRound || state === 'TUTORIAL') && !this.landing.isOpen();
-    this.dom.crosshair.classList.toggle('hidden', !toolsInHand);
-    this.dom.btnBoss.classList.toggle('hidden', !inRound);
+    const aiming = toolsInHand && !engine.isGameplayPaused();
+    this.dom.crosshair.classList.toggle('hidden', !aiming);
+    // Only for developing, and only as long as there is a boss to jump to.
+    this.dom.btnBoss.classList.toggle('hidden', !import.meta.env.DEV || state !== 'PLAYING');
     launcher.toolGroup.visible = toolsInHand;
     lasso.toolGroup.visible = toolsInHand;
   }

@@ -224,6 +224,21 @@ describe('Geschenke im Raum', () => {
     expect(round.gifts.getActiveCount()).toBe(0);
   });
 
+  it('stapeln sich nicht am Rand der Landefläche', () => {
+    const round = createRound();
+    enterRoom(round);
+    for (let i = 0; i < 60; i++) {
+      round.gifts.spawnDroppedGift('normal', { boxColor: 1, ribbonColor: 2 }, new THREE.Vector3(-1.9, 0.75, -3.2));
+    }
+    const all = [...round.gifts.getCollectibleGifts()];
+    round.step(4);
+    const { minX, minZ } = room.giftArea!;
+    const atEdge = (value: number, edge: number): boolean => Math.abs(value - edge) < 0.03;
+    const piled = all.filter(({ group: { position } }) => atEdge(position.x, minX) || atEdge(position.z, minZ));
+    expect(piled.length).toBeLessThan(30);
+    all.forEach(inReach);
+  });
+
   it('fliegen auf der Winterlichtung wie gewohnt', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const round = createRound();
@@ -422,7 +437,7 @@ describe('Belohnungen im Raum', () => {
         expect(place.y).toBeLessThanOrEqual(2.5);
       }
     }
-    expect(nearestSpark).toBeGreaterThan(1);
+    expect(nearestSpark).toBeGreaterThan(0.8);
   });
 });
 

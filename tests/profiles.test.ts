@@ -28,7 +28,13 @@ describe('normalizeSave', () => {
       handedness: 'right',
       preferredDifficulty: 'snowflake',
     });
-    expect(s.teamProgress).toEqual({ giftsSaved: 3, goal: 25, contributors: [], completedCount: 0 });
+    expect(s.teamProgress).toEqual({
+      giftsSaved: 3,
+      goal: 25,
+      contributors: [],
+      contributorIds: [],
+      completedCount: 0,
+    });
   });
 
   it.each([null, 'kaputt', {}, { version: 1, profiles: [] }])(

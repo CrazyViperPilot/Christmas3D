@@ -3,6 +3,17 @@ import { ObjectPool } from '../core/ObjectPool';
 import { UI_FONT } from '../core/theme';
 import type { PlayLayout } from './PlayLayout';
 
+const MAX_POPUPS = 20;
+/** Texts kept as pictures. More than popups at once, so the oldest picture is never on screen. */
+export const TEXT_SLOTS = 24;
+
+interface TextSlot {
+  key: string;
+  canvas: HTMLCanvasElement;
+  texture: THREE.CanvasTexture;
+  lastUse: number;
+}
+
 interface PopupItem {
   sprite: THREE.Sprite;
   material: THREE.SpriteMaterial;
@@ -15,17 +26,18 @@ interface PopupItem {
 
 /**
  * Pooled floating 3D score & combo popups ("+100", "GOLD!", "GLITZER-TURBO!")
- * with cached CanvasTextures for zero runtime allocation on Meta Quest 3.
+ * with a fixed set of text pictures: combos of any length need no further memory.
  */
 export class ScorePopupPool {
   private readonly pool: ObjectPool<PopupItem>;
-  private readonly textureCache = new Map<string, THREE.CanvasTexture>();
+  private readonly slots: TextSlot[] = [];
+  private uses = 0;
   private scale = 1;
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<PopupItem>(
       12,
-      20,
+      MAX_POPUPS,
       () => {
         const material = new THREE.SpriteMaterial({
           transparent: true,
@@ -66,7 +78,7 @@ export class ScorePopupPool {
     const item = this.pool.acquire();
     if (!item) return;
 
-    item.material.map = this.getOrCreateTexture(text, color);
+    item.material.map = this.getTexture(text, color);
     item.material.opacity = 1;
     item.material.needsUpdate = true;
 
@@ -82,12 +94,10 @@ export class ScorePopupPool {
   }
 
   public update(dt: number): void {
-    const toRelease: PopupItem[] = [];
-
     this.pool.forEachActive((item) => {
       item.age += dt;
       if (item.age >= item.lifetime) {
-        toRelease.push(item);
+        this.pool.release(item);
         return;
       }
 
@@ -101,40 +111,51 @@ export class ScorePopupPool {
 
       item.material.opacity = progress > 0.65 ? Math.max(0, 1 - (progress - 0.65) / 0.35) : 1;
     });
-
-    for (const item of toRelease) {
-      this.pool.release(item);
-    }
   }
 
-  private getOrCreateTexture(text: string, color: string): THREE.CanvasTexture {
+  private getTexture(text: string, color: string): THREE.CanvasTexture {
     const key = `${text}|${color}`;
-    const cached = this.textureCache.get(key);
-    if (cached) return cached;
+    let slot = this.slots.find((s) => s.key === key);
+    if (!slot) {
+      slot = this.slots.length < TEXT_SLOTS ? this.addSlot() : this.oldestSlot();
+      slot.key = key;
+      drawText(slot.canvas, text, color);
+      slot.texture.needsUpdate = true;
+    }
+    slot.lastUse = ++this.uses;
+    return slot.texture;
+  }
 
+  private addSlot(): TextSlot {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 176;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `900 72px ${UI_FONT}`;
-
-      // Crisp dark outline for instant readability against bright snow or sky
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = 'rgba(7, 18, 38, 0.9)';
-      ctx.lineJoin = 'round';
-      ctx.strokeText(text, 256, 88, 480);
-
-      ctx.fillStyle = color;
-      ctx.fillText(text, 256, 88, 480);
-    }
-
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    this.textureCache.set(key, texture);
-    return texture;
+    const slot = { key: '', canvas, texture, lastUse: 0 };
+    this.slots.push(slot);
+    return slot;
   }
+
+  private oldestSlot(): TextSlot {
+    return this.slots.reduce((oldest, slot) => (slot.lastUse < oldest.lastUse ? slot : oldest));
+  }
+}
+
+function drawText(canvas: HTMLCanvasElement, text: string, color: string): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 72px ${UI_FONT}`;
+
+  // Crisp dark outline for instant readability against bright snow or sky
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = 'rgba(7, 18, 38, 0.9)';
+  ctx.lineJoin = 'round';
+  ctx.strokeText(text, 256, 88, 480);
+
+  ctx.fillStyle = color;
+  ctx.fillText(text, 256, 88, 480);
 }

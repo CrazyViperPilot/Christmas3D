@@ -24,6 +24,12 @@ export class InputManager {
   private readonly fireListeners = new Set<(e: FireEvent) => void>();
   private readonly lassoStartListeners = new Set<() => void>();
   private readonly lassoEndListeners = new Set<() => void>();
+  private readonly lassoCancelListeners = new Set<() => void>();
+
+  private toolsLocked = false;
+  /** A lasso press reached the game and its release is still to come. */
+  private lassoEngaged = false;
+  private lassoReleasedWhileLocked = false;
 
   private launcherObject: THREE.Object3D | null = null;
   private lassoObject: THREE.Object3D | null = null;
@@ -42,6 +48,7 @@ export class InputManager {
             return;
           }
         }
+        if (this.toolsLocked) return;
         for (const cb of this.fireListeners) cb({ origin, direction });
       },
       onLassoStart: () => {
@@ -49,12 +56,21 @@ export class InputManager {
           const lassoRay = this.getLassoPose();
           if (this.uiClickInterceptor(lassoRay)) {
             this.pulseLassoHaptic(0.22, 28);
-            return;
+            return true;
           }
         }
+        if (this.toolsLocked) return true;
+        this.lassoEngaged = true;
         for (const cb of this.lassoStartListeners) cb();
+        return false;
       },
       onLassoEnd: () => {
+        if (!this.lassoEngaged) return;
+        this.lassoEngaged = false;
+        if (this.toolsLocked) {
+          this.lassoReleasedWhileLocked = true;
+          return;
+        }
         for (const cb of this.lassoEndListeners) cb();
       },
       onRolesChanged: () => this.reattachHandTools(),
@@ -86,6 +102,20 @@ export class InputManager {
   public onLassoEnd(cb: () => void): () => void {
     this.lassoEndListeners.add(cb);
     return () => this.lassoEndListeners.delete(cb);
+  }
+
+  /** The lasso was let go while the tools were locked: put the present down, do not throw it. */
+  public onLassoCancel(cb: () => void): () => void {
+    this.lassoCancelListeners.add(cb);
+    return () => this.lassoCancelListeners.delete(cb);
+  }
+
+  /** While locked, neither shots nor the lasso reach the game; panels can still be clicked. */
+  public setToolsLocked(locked: boolean): void {
+    this.toolsLocked = locked;
+    if (locked || !this.lassoReleasedWhileLocked) return;
+    this.lassoReleasedWhileLocked = false;
+    for (const cb of this.lassoCancelListeners) cb();
   }
 
   public attachLauncherTool(obj: THREE.Object3D): void {

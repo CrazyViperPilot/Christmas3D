@@ -3,6 +3,9 @@ import * as THREE from 'three';
 export type Handedness = 'right' | 'left';
 export type ControllerRole = 'launcher' | 'lasso';
 
+/** A on the right and X on the left controller (WebXR "xr-standard" mapping). */
+const PAUSE_BUTTON_INDEX = 4;
+
 interface HapticActuatorLike {
   pulse?: (value: number, duration: number) => Promise<boolean> | void;
 }
@@ -19,13 +22,18 @@ interface TrackedController {
   handedness: Handedness | null;
   triggerHeld: boolean;
   squeezeHeld: boolean;
+  /** The current press was used up, so its release means nothing to the lasso. */
+  triggerConsumed: boolean;
+  squeezeConsumed: boolean;
+  pauseHeld: boolean;
   laserLine: THREE.Line;
   mittenGroup: THREE.Group;
 }
 
 export interface XRControllerCallbacks {
   onFireLauncher: (origin: THREE.Vector3, direction: THREE.Vector3) => void;
-  onLassoStart: () => void;
+  /** Returns true if the press was used up, for example by a panel; its release is not reported then. */
+  onLassoStart: () => boolean;
   onLassoEnd: () => void;
   /** Controllers (dis)connected or the main hand changed: hand tools may belong elsewhere now. */
   onRolesChanged: () => void;
@@ -38,6 +46,9 @@ export interface XRControllerCallbacks {
  * - Safe haptic vibration pulses
  */
 export class XRControllers {
+  /** Called once per press of A or X, on either hand. */
+  public onPauseButton: (() => void) | null = null;
+
   private readonly controllers: TrackedController[] = [];
   private readonly callbacks: XRControllerCallbacks;
   private handedness: Handedness = 'right';
@@ -74,6 +85,9 @@ export class XRControllers {
         handedness: null,
         triggerHeld: false,
         squeezeHeld: false,
+        triggerConsumed: false,
+        squeezeConsumed: false,
+        pauseHeld: false,
         laserLine,
         mittenGroup,
       };
@@ -83,12 +97,16 @@ export class XRControllers {
         tracked.inputSource = source;
         const hand = source?.handedness;
         tracked.handedness = hand === 'left' || hand === 'right' ? hand : null;
+        // A button already held while connecting is not a new press.
+        tracked.pauseHeld = this.isPausePressed(tracked);
         this.handleRolesChanged();
       });
 
       raySpace.addEventListener('disconnected', () => {
         // No release event will follow, so let go of the lasso here.
-        const isHeld = tracked.triggerHeld || tracked.squeezeHeld;
+        const isHeld =
+          (tracked.triggerHeld && !tracked.triggerConsumed) ||
+          (tracked.squeezeHeld && !tracked.squeezeConsumed);
         if (isHeld && this.getRoleForController(tracked) === 'lasso') {
           this.callbacks.onLassoEnd();
         }
@@ -101,33 +119,35 @@ export class XRControllers {
 
       raySpace.addEventListener('selectstart', () => {
         tracked.triggerHeld = true;
+        tracked.triggerConsumed = false;
         const role = this.getRoleForController(tracked);
         if (role === 'launcher') {
           const pose = this.getRayPose(tracked);
           this.callbacks.onFireLauncher(pose.origin, pose.direction);
         } else {
-          this.callbacks.onLassoStart();
+          tracked.triggerConsumed = this.callbacks.onLassoStart();
         }
       });
 
       raySpace.addEventListener('selectend', () => {
         tracked.triggerHeld = false;
         const role = this.getRoleForController(tracked);
-        if (role === 'lasso') {
+        if (role === 'lasso' && !tracked.triggerConsumed) {
           this.callbacks.onLassoEnd();
         }
       });
 
       raySpace.addEventListener('squeezestart', () => {
         tracked.squeezeHeld = true;
+        tracked.squeezeConsumed = false;
         if (this.getRoleForController(tracked) === 'lasso') {
-          this.callbacks.onLassoStart();
+          tracked.squeezeConsumed = this.callbacks.onLassoStart();
         }
       });
 
       raySpace.addEventListener('squeezeend', () => {
         tracked.squeezeHeld = false;
-        if (this.getRoleForController(tracked) === 'lasso') {
+        if (this.getRoleForController(tracked) === 'lasso' && !tracked.squeezeConsumed) {
           this.callbacks.onLassoEnd();
         }
       });
@@ -164,6 +184,16 @@ export class XRControllers {
     return this.getRayPose(tracked);
   }
 
+  /** WebXR has no event for A and X, so this has to run every frame, also while the game is paused. */
+  public pollPauseButton(): void {
+    for (const tracked of this.controllers) {
+      const isPressed = this.isPausePressed(tracked);
+      const isNewPress = isPressed && !tracked.pauseHeld;
+      tracked.pauseHeld = isPressed;
+      if (isNewPress) this.onPauseButton?.();
+    }
+  }
+
   public pulseHaptic(role: ControllerRole, intensity: number, durationMs: number): void {
     const tracked = this.findTrackedByRole(role);
     const gamepad = tracked?.inputSource?.gamepad as unknown as GamepadWithHaptics | undefined;
@@ -175,6 +205,10 @@ export class XRControllers {
         // Ignore browsers without haptic support
       }
     }
+  }
+
+  private isPausePressed(tracked: TrackedController): boolean {
+    return tracked.inputSource?.gamepad?.buttons?.[PAUSE_BUTTON_INDEX]?.pressed ?? false;
   }
 
   private getRoleForController(tracked: TrackedController): ControllerRole {

@@ -11,10 +11,14 @@ import type { VRPanel } from '../ui/VRPanel';
 import type { GameSystems } from './GameContext';
 import type { Hud } from './hud';
 import type { Landing } from './landing';
+import { PanelOpening } from './PanelOpening';
 import { showTeamSleigh } from './teamSleigh';
 
 export interface PanelOptions {
-  /** By default a visible panel swallows every shot. Set to false if she plays while it is open. */
+  /**
+   * By default a visible panel swallows every shot and opens at eye height. Set to false if she
+   * plays while it is open: shots pass beside it, and it keeps the height it was given.
+   */
   blocksShots?: boolean;
 }
 
@@ -29,6 +33,8 @@ export class ScreenFlow {
   private readonly summary: RoundSummaryUI;
   private readonly passHeadset: PassHeadsetUI;
   private readonly panels = new Map<VRPanel, Required<PanelOptions>>();
+  private readonly opening: PanelOpening;
+  private handlingClick = false;
   private roundGate: (player: PlayerProfile) => boolean = () => false;
   private xrStartPending = false;
 
@@ -36,6 +42,7 @@ export class ScreenFlow {
     this.systems = systems;
     this.hud = hud;
     this.landing = landing;
+    this.opening = new PanelOpening(systems.engine);
     const { store, input, bus, waves, audio } = systems;
 
     this.keyboard = new VRKeyboard((open) => input.setTextEntryActive(open));
@@ -67,17 +74,23 @@ export class ScreenFlow {
   /** Adds a panel to the scene, hidden. From now on it takes clicks and gives way to other screens. */
   public registerPanel(panel: VRPanel, { blocksShots = true }: PanelOptions = {}): void {
     this.panels.set(panel, { blocksShots });
+    if (blocksShots) this.opening.followEyes(panel);
     this.systems.engine.scene.add(panel.group);
     panel.setVisible(false);
   }
 
-  /** Shows one panel and hides all others. */
-  public show(panel: VRPanel): void {
+  /**
+   * Shows one panel and hides all others. Unless a click on another panel led here, she may
+   * still be shooting: then its buttons ignore the first moment, or always if `guarded` is set.
+   */
+  public show(panel: VRPanel, { guarded = !this.handlingClick } = {}): void {
+    const isOpening = !panel.isVisible();
     for (const other of this.panels.keys()) {
       if (other !== panel) this.hide(other);
     }
     panel.setVisible(true);
     panel.redraw();
+    if (isOpening) this.opening.opened(panel, guarded);
     this.hud.updateVisibility();
   }
 
@@ -111,6 +124,8 @@ export class ScreenFlow {
     const isTeam = store.getGameMode() === 'team';
     if (isTeam) showTeamSleigh(sleigh, store);
     waves.startNewRound(!isTeam);
+    // The end of a pause is no change of state.
+    this.hud.updateVisibility();
     this.hud.showHint(() => i18n.t.signStartHint(player.name));
   }
 
@@ -208,16 +223,29 @@ export class ScreenFlow {
   /** Routes a trigger press or mouse click to the visible panels. True means: no shot. */
   private handleClick(ray: FireEvent): boolean {
     let blocked = false;
+    const guarded = this.opening.isGuarded();
     // A click may open or close panels, so it must not see the ones it has just opened.
     const visible = [...this.panels].filter(([panel]) => panel.isVisible());
     for (const [panel, { blocksShots }] of visible) {
-      if (panel.handleClick(ray.origin, ray.direction)) {
+      if (guarded) {
+        blocked ||= blocksShots || panel.updateHover(ray.origin, ray.direction).hoveredButton !== null;
+      } else if (this.clickPanel(panel, ray)) {
         this.systems.bus.emit('ui:click');
         return true;
+      } else {
+        blocked ||= blocksShots;
       }
-      blocked ||= blocksShots;
     }
     return blocked;
+  }
+
+  private clickPanel(panel: VRPanel, ray: FireEvent): boolean {
+    this.handlingClick = true;
+    try {
+      return panel.handleClick(ray.origin, ray.direction);
+    } finally {
+      this.handlingClick = false;
+    }
   }
 
   /** A round that is left also ends its pause, or the next one would stand still. */
@@ -245,7 +273,8 @@ export class ScreenFlow {
   private openPassHeadset(nextPlayer: PlayerProfile): void {
     this.systems.stateMachine.transition('PASS_HEADSET');
     this.passHeadset.setPlayer(nextPlayer);
-    this.show(this.passHeadset.panel);
+    // A double click on "hand on" must not start the round before her sister wears the headset.
+    this.show(this.passHeadset.panel, { guarded: true });
     this.hud.showHint(() => i18n.t.signPassHint(nextPlayer.name));
   }
 
@@ -266,6 +295,7 @@ export class ScreenFlow {
       },
       onCancel: () => this.openMainMenu(),
     });
+    this.opening.opened(this.keyboard.panel, false);
   }
 
   private createMenu(): MainMenuUI {

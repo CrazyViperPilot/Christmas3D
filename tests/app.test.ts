@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestGame } from './helpers/game';
 import * as THREE from 'three';
 import { i18n } from '../src/i18n';
+import { MainMenuUI } from '../src/ui/MainMenuUI';
 import { VRPanel } from '../src/ui/VRPanel';
 
 afterEach(() => i18n.setLanguage('de'));
@@ -41,13 +42,14 @@ describe('Bildschirme', () => {
   });
 
   it('gibt Tafeln ohne Schusssperre trotzdem ihre Klicks', () => {
-    const { ctx } = createTestGame();
+    const { ctx, step } = createTestGame();
     const sign = newPanel();
     const onClick = vi.fn();
     sign.setRenderer(() => sign.addButton('all', 0, 0, 1280, 768, 'x', onClick, { bg: '#000' }));
     sign.group.position.set(0, 0, -2);
     ctx.screens.registerPanel(sign, { blocksShots: false });
     ctx.screens.show(sign);
+    step(0.55);
     const ray = { origin: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, -1) };
     expect(click(ctx, ray)).toBe(true);
     expect(onClick).toHaveBeenCalledOnce();
@@ -114,6 +116,17 @@ describe('Werkzeuge und Fadenkreuz am PC', () => {
     expect(inHand(game)).toEqual([true, true, true]);
   });
 
+  it('das Fadenkreuz ist wieder da, wenn eine angehaltene Runde neu beginnt', () => {
+    const { ctx, dom } = createTestGame();
+    dom.btnDesktop.click();
+    ctx.screens.startRound();
+    ctx.engine.setGameplayPaused(true);
+    ctx.hud.updateVisibility();
+    expect(dom.crosshair.classList.contains('hidden')).toBe(true);
+    ctx.screens.startRound();
+    expect(dom.crosshair.classList.contains('hidden')).toBe(false);
+  });
+
   it('das Fadenkreuz verschwindet, wenn mitten in der Runde VR startet', async () => {
     const { ctx, dom } = createTestGame();
     dom.btnDesktop.click();
@@ -131,12 +144,14 @@ describe('Werkzeuge und Fadenkreuz am PC', () => {
 describe('Menüplätze neben dem Startknopf', () => {
   it('erscheinen erst, wenn jemand sie belegt, und rufen ihre Aktion auf', () => {
     const { ctx, press, has } = createTestGame();
-    expect(has(ctx.menu.panel, 'btn-side-left')).toBe(false);
+    // A menu of its own: in the game's menu the features have already taken their places
+    const menu = new MainMenuUI(ctx.store, {} as any);
+    expect(has(menu.panel, 'btn-side-left')).toBe(false);
     const onClick = vi.fn();
     const label = vi.fn(() => i18n.t.menuRename);
-    ctx.menu.setSideButton('left', { label, onClick });
-    expect(has(ctx.menu.panel, 'btn-side-right')).toBe(false);
-    press(ctx.menu.panel, 'btn-side-left');
+    menu.setSideButton('left', { label, onClick });
+    expect(has(menu.panel, 'btn-side-right')).toBe(false);
+    press(menu.panel, 'btn-side-left');
     expect(onClick).toHaveBeenCalledOnce();
 
     label.mockClear();
