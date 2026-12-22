@@ -27,6 +27,7 @@ export class Hud {
     this.systems = systems;
     systems.engine.scene.add(this.sign.group);
     i18n.onChange(() => this.refresh());
+    systems.bus.on('state:changed', () => this.updateVisibility());
   }
 
   /** The wooden sign, for whoever moves it to another place. */
@@ -100,8 +101,10 @@ export class Hud {
     const inRound = state === 'PLAYING' || state === 'BOSS';
     const landingOpen = !this.dom.overlay.classList.contains('hidden');
     const toolsInHand = (inRound || state === 'TUTORIAL') && !landingOpen;
-    this.dom.crosshair.classList.toggle('hidden', !toolsInHand);
-    this.dom.btnBoss.classList.toggle('hidden', !inRound);
+    const aiming = toolsInHand && !engine.isGameplayPaused();
+    this.dom.crosshair.classList.toggle('hidden', !aiming);
+    // Only for developing, and only as long as there is a boss to jump to.
+    this.dom.btnBoss.classList.toggle('hidden', !import.meta.env.DEV || state !== 'PLAYING');
     launcher.toolGroup.visible = toolsInHand;
     lasso.toolGroup.visible = toolsInHand;
   }
