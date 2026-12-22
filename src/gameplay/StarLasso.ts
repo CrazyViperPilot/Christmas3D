@@ -131,6 +131,12 @@ export class StarLasso {
     this.releaseGrabbedWithoutSaving();
   }
 
+  /** True while the Mega-Gift is flying, or reeling in to be thrown at once. */
+  public isMegaGiftOnItsWay(): boolean {
+    if (this.grabbedGift?.type === 'mega' && this.autoThrowOnArrival) return true;
+    return this.gifts.getThrownGifts().some((gift) => gift.type === 'mega');
+  }
+
   public releaseGrabbedWithoutSaving(): void {
     if (this.grabbedGift) {
       this.grabbedGift.state = 'bouncing';

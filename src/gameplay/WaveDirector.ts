@@ -18,6 +18,7 @@ const PHASE_2_DURATION = 55; // seconds
 const PHASE_3_MAX_DURATION = 65; // seconds for boss finale
 const TOTAL_ROUND_DURATION = PHASE_1_DURATION + PHASE_2_DURATION + PHASE_3_MAX_DURATION;
 const MEGA_GIFT_GRACE_DURATION = 14; // seconds to rescue the Mega-Gift after the boss
+const MEGA_GIFT_LANDING_DURATION = 2; // extra seconds for a Mega-Gift already on its way
 
 /**
  * Directs a complete ~2.5–3 minute Christmas rescue round:
@@ -117,8 +118,11 @@ export class WaveDirector {
   }
 
   public getTimeRemainingSeconds(): number {
-    const roundRemaining = TOTAL_ROUND_DURATION - this.roundElapsed;
-    return Math.max(0, roundRemaining, this.getGraceRemainingSeconds());
+    const remaining =
+      this.bossDefeatedAt !== null
+        ? this.getGraceRemainingSeconds()
+        : TOTAL_ROUND_DURATION - this.roundElapsed;
+    return Math.max(0, remaining);
   }
 
   public startNewRound(clearSleigh = true): void {
@@ -185,11 +189,18 @@ export class WaveDirector {
     // A defeated boss leaves only the Mega-Gift grace period, even beyond the round time
     const timeUp =
       this.bossDefeatedAt !== null
-        ? this.getGraceRemainingSeconds() <= 0
+        ? this.isGraceOver()
         : this.roundElapsed >= TOTAL_ROUND_DURATION;
     if (timeUp) {
       this.finishRound();
     }
+  }
+
+  private isGraceOver(): boolean {
+    const remaining = this.getGraceRemainingSeconds();
+    if (remaining > 0) return false;
+    // A throw just before the deadline still gets the chance to land
+    return remaining <= -MEGA_GIFT_LANDING_DURATION || !this.lasso.isMegaGiftOnItsWay();
   }
 
   private getGraceRemainingSeconds(): number {
