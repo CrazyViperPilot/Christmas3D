@@ -16,7 +16,7 @@ export function practicePlaces(layout: PlayLayout): PracticePlaces {
   return {
     target,
     targetScale: layout.goblinScale,
-    gift: target.clone().multiplyScalar(0.65),
+    gift: target.clone().multiplyScalar(0.75),
     sign: new THREE.Vector3(-1.25, 1.38, Math.max(-2.1, layout.laneNearZ)),
   };
 }
