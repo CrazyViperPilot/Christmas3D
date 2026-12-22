@@ -31,6 +31,7 @@ export class StarLasso {
   private readonly targetHalo: THREE.Mesh;
 
   private difficulty: DifficultyId = 'snowflake';
+  private enabled = true;
   private grabbedGift: Gift | null = null;
   private pullStartPos = new THREE.Vector3();
   private pullProgress = 0;
@@ -106,6 +107,21 @@ export class StarLasso {
     this.difficulty = difficulty;
   }
 
+  /**
+   * A disabled lasso grabs nothing, and no present can count any more:
+   * held and flying ones drop back into the snow.
+   */
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (enabled) return;
+
+    this.releaseGrabbedWithoutSaving();
+    for (const gift of this.gifts.getThrownGifts()) {
+      gift.state = 'bouncing';
+    }
+    this.targetHalo.visible = false;
+  }
+
   public getTotalSaved(): number {
     return this.totalSaved;
   }
@@ -140,6 +156,8 @@ export class StarLasso {
     this.lastTipWorldPos.copy(this.tmpTipPos);
     this.hasLastTipPos = true;
 
+    if (!this.enabled) return;
+
     // 1. Update grabbed gift (reeling in -> held in hand -> optional auto-throw)
     if (this.grabbedGift) {
       this.targetHalo.visible = false;
@@ -166,6 +184,8 @@ export class StarLasso {
   }
 
   private handleLassoStart(): void {
+    if (!this.enabled) return;
+
     // If already holding a gift (e.g., toggle press), throw it cleanly!
     if (this.grabbedGift) {
       this.throwGrabbedGift();
@@ -297,6 +317,9 @@ export class StarLasso {
     const magnetRadius = DIFFICULTIES[this.difficulty].sleighMagnetRadius;
 
     for (const gift of thrownGifts) {
+      // An earlier save in this pass may have ended the round
+      if (gift.state !== 'thrown') continue;
+
       const dist = gift.group.position.distanceTo(dropPos);
 
       // Gentle magnetic guidance into Santa's sleigh cargo bay once close
