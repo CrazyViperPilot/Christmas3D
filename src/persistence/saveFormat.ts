@@ -95,11 +95,12 @@ export function normalizeSave(raw: unknown): PersistedData {
     ];
   }
 
+  const activeId = asId(save.activePlayerId);
   const team = asRecord(save.teamProgress);
   return {
     version: 1,
     profiles,
-    activePlayerId: (profiles.find((p) => p.id === save.activePlayerId) ?? profiles[0]).id,
+    activePlayerId: (profiles.find((p) => p.id === activeId) ?? profiles[0]).id,
     gameMode: save.gameMode === 'team' ? 'team' : 'solo',
     highscores: normalizeHighscores(asArray(save.highscores)),
     teamProgress: {
@@ -112,13 +113,10 @@ export function normalizeSave(raw: unknown): PersistedData {
 }
 
 function normalizeProfiles(list: unknown[]): PlayerProfile[] {
-  const usedIds = new Set<string>();
-  return list.filter(isRecord).map((p, i) => {
-    let id = asText(p.id, '');
-    if (!id || usedIds.has(id)) id = `player-restored-${i + 1}`;
-    usedIds.add(id);
-
-    const base = newProfile(id, asText(p.name, defaultPlayerName(i)), i);
+  const records = list.filter(isRecord);
+  const ids = repairIds(records, 'player-restored');
+  return records.map((p, i) => {
+    const base = newProfile(ids[i], asText(p.name, defaultPlayerName(i)), i);
     return {
       ...base,
       color: asText(p.color, base.color),
@@ -134,12 +132,12 @@ function normalizeProfiles(list: unknown[]): PlayerProfile[] {
 }
 
 function normalizeHighscores(list: unknown[]): HighscoreEntry[] {
-  return list
-    .filter(isRecord)
-    .filter((h) => asCount(h.score) > 0 || h.score === 0)
+  const records = list.filter(isRecord).filter((h) => (toNumber(h.score) ?? -1) >= 0);
+  const ids = repairIds(records, 'hs-restored');
+  return records
     .map((h, i) => ({
-      id: asText(h.id, `hs-restored-${i + 1}`),
-      playerId: asText(h.playerId, ''),
+      id: ids[i],
+      playerId: asId(h.playerId),
       playerName: asText(h.playerName, defaultPlayerName(0)),
       icon: asText(h.icon, PLAYER_ICONS[0]),
       color: asText(h.color, PLAYER_COLORS[0]),
@@ -152,8 +150,22 @@ function normalizeHighscores(list: unknown[]): HighscoreEntry[] {
     .sort((a, b) => b.score - a.score);
 }
 
+/** Keeps every stored id; missing and repeated ones get a new id that is not in use. */
+function repairIds(records: RawRecord[], prefix: string): string[] {
+  const stored = records.map((r) => asId(r.id));
+  const taken = new Set(stored);
+  let next = 1;
+  return stored.map((id, i) => {
+    if (id !== '' && stored.indexOf(id) === i) return id;
+    while (taken.has(`${prefix}-${next}`)) next++;
+    const repaired = `${prefix}-${next}`;
+    taken.add(repaired);
+    return repaired;
+  });
+}
+
 function isRecord(value: unknown): value is RawRecord {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function asRecord(value: unknown): RawRecord {
@@ -168,8 +180,19 @@ function asText(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.trim() !== '' ? value : fallback;
 }
 
+/** Ids may have been stored as numbers. An empty result means "no usable id". */
+function asId(value: unknown): string {
+  return typeof value === 'number' ? String(value) : asText(value, '');
+}
+
+/** Reads numbers, also when they were stored as text such as "900"; null for anything else. */
+function toNumber(value: unknown): number | null {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
 function asCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+  return Math.max(0, toNumber(value) ?? 0);
 }
 
 function asDifficulty(value: unknown): DifficultyId {

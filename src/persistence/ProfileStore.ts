@@ -13,7 +13,7 @@ import {
 
 export * from './saveFormat';
 
-/** Enough for siblings, cousins and friends; the menu shows them on two pages. */
+/** Limit for new profiles. Older saves may hold more; the menu pages through all of them. */
 export const MAX_PROFILES = 12;
 
 const STORAGE_KEY = 'operation_nordpol_save_v1';

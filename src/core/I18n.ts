@@ -307,7 +307,7 @@ const PL: Translations = {
   btnAddPlayer: '+ Dodaj',
   btnVRReady: 'Uruchom w VR (Zimowa polana)',
   btnVRUnavailable: 'VR dostępne tylko na Meta Quest 3',
-  btnARReady: 'Uruchom w salonie',
+  btnARReady: 'Zagraj w salonie',
   btnARUnavailable: 'Tryb w salonie tylko na Meta Quest 3',
   btnDesktopMenu: 'Zaczynamy!',
   btnHudVR: 'Uruchom w VR',

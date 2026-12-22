@@ -68,6 +68,48 @@ describe('normalizeSave', () => {
     expect(s.teamProgress).toMatchObject({ goal: 25, contributors: ['Ada'] });
   });
 
+  it('liest Zahlen, die als Text gespeichert sind', () => {
+    const s = normalizeSave({
+      version: 1,
+      profiles: [{ id: 'a', name: 'Ada', bestScorePro: '900', roundsPlayed: ' ' }],
+      highscores: [{ playerName: 'Ada', score: '900' }, { playerName: 'Bea', score: '' }],
+      teamProgress: { giftsSaved: '7', goal: '30' },
+    });
+    expect(s.profiles[0]).toMatchObject({ bestScorePro: 900, roundsPlayed: 0 });
+    expect(s.highscores.map((h) => [h.playerName, h.score])).toEqual([['Ada', 900]]);
+    expect(s.teamProgress).toMatchObject({ giftsSaved: 7, goal: 30 });
+  });
+
+  it('vergibt beim Reparieren keine Kennung, die schon gespeichert ist', () => {
+    const s = normalizeSave({
+      version: 1,
+      profiles: [{ name: 'Ada' }, { id: 'player-restored-1', name: 'Bea' }, { name: 'Cleo' }],
+      activePlayerId: 'player-restored-1',
+    });
+    const ids = s.profiles.map((p) => p.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids[1]).toBe('player-restored-1');
+    expect(s.activePlayerId).toBe(ids[1]);
+  });
+
+  it('nimmt Kennungen auch als Zahl an', () => {
+    const s = normalizeSave({
+      version: 1,
+      profiles: [{ id: 1, name: 'Ada' }, { id: 2, name: 'Bea' }],
+      activePlayerId: 2,
+      highscores: [{ id: 5, playerId: 2, playerName: 'Bea', score: 90 }],
+    });
+    expect(s.profiles.map((p) => p.id)).toEqual(['1', '2']);
+    expect(s.activePlayerId).toBe('2');
+    expect(s.highscores[0]).toMatchObject({ id: '5', playerId: '2' });
+  });
+
+  it('hält Listen nicht für Profile oder Rekorde', () => {
+    const s = normalizeSave({ version: 1, profiles: [[], { id: 'a', name: 'Ada' }], highscores: [[]] });
+    expect(s.profiles.map((p) => p.name)).toEqual(['Ada']);
+    expect(s.highscores).toEqual([]);
+  });
+
   it('rettet die Bestenliste, auch wenn die Profile fehlen', () => {
     const s = normalizeSave({ version: 1, highscores: [{ playerName: 'Ada', score: 50 }] });
     expect(s.highscores).toHaveLength(1);
@@ -187,15 +229,29 @@ describe('MainMenuUI', () => {
   });
 
   it('löscht erst beim zweiten Druck', () => {
+    vi.useFakeTimers();
     const { store, onDifficultyChanged, click, has } = openMenu(3);
     const removed = store.getActivePlayer().id;
     click('btn-delete-player');
     expect(store.getProfiles()).toHaveLength(3);
+    vi.advanceTimersByTime(400);
     click('btn-delete-player');
     expect(store.getProfiles().map((p) => p.id)).not.toContain(removed);
     expect(has(`profile-${store.getActivePlayer().id}`)).toBe(true);
     // The new active player may prefer another level; the game has to follow.
     expect(onDifficultyChanged).toHaveBeenCalledWith(store.getActivePlayer().preferredDifficulty);
+  });
+
+  it('löscht nicht bei einem versehentlichen Doppeldruck', () => {
+    vi.useFakeTimers();
+    const { store, click } = openMenu(3);
+    click('btn-delete-player');
+    vi.advanceTimersByTime(399);
+    click('btn-delete-player');
+    expect(store.getProfiles()).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    click('btn-delete-player');
+    expect(store.getProfiles()).toHaveLength(2);
   });
 
   it('vergisst die Löschfrage nach drei Sekunden', () => {
@@ -211,11 +267,13 @@ describe('MainMenuUI', () => {
   });
 
   it('fragt nach einem Profilwechsel neu', () => {
+    vi.useFakeTimers();
     const { store, click } = openMenu(3);
     const [first, , third] = store.getProfiles().map((p) => p.id);
     click('btn-delete-player');
     click(`profile-${first}`);
     click(`profile-${third}`);
+    vi.advanceTimersByTime(500);
     click('btn-delete-player');
     expect(store.getProfiles()).toHaveLength(3);
   });
