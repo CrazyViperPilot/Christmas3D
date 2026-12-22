@@ -79,6 +79,7 @@ export function createRound(difficulty: DifficultyId = 'snowflake'): RoundHarnes
     registerTarget: (target: AimTarget) => targets.add(target),
     unregisterTarget: (target: AimTarget) => targets.delete(target),
     setDifficulty: noop,
+    forEachSnowball: noop,
     activateTurbo: noop,
   } as unknown as SnowballLauncher;
 
