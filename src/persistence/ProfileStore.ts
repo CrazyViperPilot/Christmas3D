@@ -94,7 +94,10 @@ export class ProfileStore {
 
     if (patch.name !== undefined) {
       const cleaned = patch.name.trim().slice(0, 14);
-      if (cleaned.length > 0) profile.name = cleaned;
+      if (cleaned.length > 0) {
+        this.renameContributor(profile.name, cleaned);
+        profile.name = cleaned;
+      }
     }
     if (patch.icon !== undefined) profile.icon = patch.icon;
     if (patch.color !== undefined) profile.color = patch.color;
@@ -144,6 +147,12 @@ export class ProfileStore {
 
   public getTeamProgress(): TeamProgress {
     return { ...this.data.teamProgress, contributors: [...this.data.teamProgress.contributors] };
+  }
+
+  /** Everyone who has played for the current team sleigh and still has a profile. */
+  public getTeamContributors(): PlayerProfile[] {
+    const { contributors } = this.data.teamProgress;
+    return this.data.profiles.filter((p) => contributors.includes(p.name));
   }
 
   public resetTeamSleigh(): void {
@@ -222,6 +231,13 @@ export class ProfileStore {
 
     this.save();
     return { isNewPersonalBest, teamGoalReachedNow, player };
+  }
+
+  /** Contributors are stored by name, so a renamed child would lose her share. */
+  private renameContributor(from: string, to: string): void {
+    const { contributors } = this.data.teamProgress;
+    const index = contributors.indexOf(from);
+    if (index !== -1) contributors[index] = to;
   }
 
   private load(): PersistedData {

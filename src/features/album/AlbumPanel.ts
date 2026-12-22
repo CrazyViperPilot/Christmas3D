@@ -1,16 +1,9 @@
 import * as THREE from 'three';
-import type { PlayerProfile, StickerId } from '../../core/types';
+import type { PlayerProfile } from '../../core/types';
+import { i18n } from '../../i18n';
 import { drawRoundedRect, VRPanel } from '../../ui/VRPanel';
 import { createSilhouette, createStickerArt } from './stickerArt';
 import { Sticker, STICKERS } from './stickers';
-
-export interface AlbumTexts {
-  title: string;
-  count: (collected: number, total: number) => string;
-  complete: string;
-  back: string;
-  stickers: Record<StickerId, { name: string; hint: string }>;
-}
 
 export interface AlbumActions {
   onBack: () => void;
@@ -42,13 +35,11 @@ const TILTS = [-5, 4, -3, 6, 3, -6, 5, -4, -4, 5, -5, 3] as const;
 export class AlbumPanel {
   public readonly panel: VRPanel;
 
-  private readonly getTexts: () => AlbumTexts;
   private readonly actions: AlbumActions;
   private readonly artCache = new Map<string, HTMLCanvasElement>();
   private player: PlayerProfile | null = null;
 
-  constructor(getTexts: () => AlbumTexts, actions: AlbumActions) {
-    this.getTexts = getTexts;
+  constructor(actions: AlbumActions) {
     this.actions = actions;
     this.panel = new VRPanel({
       name: 'AlbumVRPanel',
@@ -60,29 +51,30 @@ export class AlbumPanel {
     });
     this.panel.setVisible(false);
     this.panel.setRenderer(() => this.render());
+    i18n.onChange(() => {
+      if (this.panel.isVisible()) this.panel.redraw();
+    });
   }
 
-  public show(player: PlayerProfile): void {
+  /** Whose album it is. Takes effect with the next redraw. */
+  public setPlayer(player: PlayerProfile): void {
     this.player = player;
-    this.panel.setVisible(true);
-    this.panel.redraw();
   }
 
   private render(): void {
     if (!this.player) return;
-    const texts = this.getTexts();
     const collected = this.player.stickers;
 
     this.drawCover();
-    this.drawHeader(this.player, texts);
+    this.drawHeader(this.player);
     this.drawPages();
     STICKERS.forEach((sticker, i) => {
       const x = PAGE_X[Math.floor((i % COLUMNS) / 2)] + SLOT_GAP + (i % 2) * (SLOT_WIDTH + SLOT_GAP);
       const y = PAGE_TOP + SLOT_GAP + Math.floor(i / COLUMNS) * (SLOT_HEIGHT + SLOT_GAP);
       if (collected.includes(sticker.id)) {
-        this.drawCollected(sticker, i, x, y, texts.stickers[sticker.id].name);
+        this.drawCollected(sticker, i, x, y, i18n.t[`sticker-${sticker.id}`]);
       } else {
-        this.drawMissing(sticker, x, y, texts.stickers[sticker.id].hint);
+        this.drawMissing(sticker, x, y, i18n.t[`stickerHint-${sticker.id}`]);
       }
     });
   }
@@ -97,12 +89,13 @@ export class AlbumPanel {
     ctx.fillRect(0, 0, w, h);
   }
 
-  private drawHeader(player: PlayerProfile, texts: AlbumTexts): void {
+  private drawHeader(player: PlayerProfile): void {
     const ctx = this.panel.getContext();
+    const t = i18n.t;
     const total = STICKERS.length;
     const count = player.stickers.length;
 
-    this.panel.addButton('btn-album-back', 36, 24, 236, 72, texts.back, () => this.actions.onBack(), {
+    this.panel.addButton('btn-album-back', 36, 24, 236, 72, t.albumBack, () => this.actions.onBack(), {
       bg: 'rgba(255, 255, 255, 0.2)',
       hoverBg: 'rgba(255, 255, 255, 0.4)',
       border: '#ffd166',
@@ -114,7 +107,7 @@ export class AlbumPanel {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.font = `900 42px ${FONT}`;
-    ctx.fillText(count === total ? texts.complete : texts.title, 660, 42, 700);
+    ctx.fillText(count === total ? t.albumComplete : t.albumTitle, 660, 42, 700);
     ctx.fillStyle = '#ffe3a3';
     ctx.font = `800 28px ${FONT}`;
     ctx.fillText(`${player.icon} ${player.name}`, 660, 86, 700);
@@ -124,7 +117,7 @@ export class AlbumPanel {
     ctx.fill();
     ctx.fillStyle = INK;
     ctx.font = `900 36px ${FONT}`;
-    ctx.fillText(texts.count(count, total), 1166, 62, 210);
+    ctx.fillText(t.albumCount(count, total), 1166, 62, 210);
   }
 
   private drawPages(): void {
