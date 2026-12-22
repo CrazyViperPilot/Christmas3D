@@ -64,14 +64,20 @@ it('der Raum hat die geplanten Maße', () => {
 
 describe.each(LEVELS)('Koboldwege im Raum (%s)', (level) => {
   it.each(KINDS)('Art %s bleibt auf der freien Fläche', (kind) => {
+    // One check per limit instead of one per step: there are some 100,000 steps
+    const most = { side: 0, far: Infinity, near: -Infinity, scale: 0 };
     for (let i = 0; i < 200; i++) {
       for (const { position, scale } of walk(kind, level)) {
-        expect(Math.abs(position.x)).toBeLessThanOrEqual(2);
-        expect(position.z).toBeGreaterThanOrEqual(-3.4);
-        expect(position.z).toBeLessThanOrEqual(-0.8);
-        expect(scale).toBeLessThanOrEqual(0.6);
+        most.side = Math.max(most.side, Math.abs(position.x));
+        most.far = Math.min(most.far, position.z);
+        most.near = Math.max(most.near, position.z);
+        most.scale = Math.max(most.scale, scale);
       }
     }
+    expect(most.side).toBeLessThanOrEqual(2);
+    expect(most.far).toBeGreaterThanOrEqual(-3.4);
+    expect(most.near).toBeLessThanOrEqual(-0.8);
+    expect(most.scale).toBeLessThanOrEqual(0.6);
   });
 
   it.each(CROSSING)('Art %s kommt aus einem Portal und geht in ein anderes', (kind) => {
@@ -91,9 +97,8 @@ describe.each(LEVELS)('Koboldwege im Raum (%s)', (level) => {
       const fullSize = steps.filter((s) => s.scale > 0.59).length * STEP;
       expect(fullSize).toBeGreaterThanOrEqual(3);
       expect(fullSize).toBeLessThan(12);
-      for (let s = 1; s < steps.length; s++) {
-        expect(steps[s].position.distanceTo(steps[s - 1].position) / STEP).toBeLessThan(1.3);
-      }
+      const speeds = steps.slice(1).map((step, s) => step.position.distanceTo(steps[s].position) / STEP);
+      expect(Math.max(...speeds)).toBeLessThan(1.3);
     }
   });
 
