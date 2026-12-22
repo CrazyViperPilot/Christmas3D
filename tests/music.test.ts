@@ -86,17 +86,21 @@ class FakeAudioContext {
   state = 'running';
   destination = {};
   starts: number[] = [];
+  /** Peak volume of every scheduled sound. */
+  volumes: number[] = [];
+  /** Every gradual gain change as [target, start time]. */
+  fades: [number, number][] = [];
 
   constructor() {
     FakeAudioContext.last = this;
   }
-  resume = async (): Promise<void> => undefined;
+  resume = vi.fn(async (): Promise<void> => undefined);
   private param = () => ({
     value: 0,
     setValueAtTime: vi.fn(),
-    linearRampToValueAtTime: vi.fn(),
+    linearRampToValueAtTime: (volume: number) => this.volumes.push(volume),
     exponentialRampToValueAtTime: vi.fn(),
-    setTargetAtTime: vi.fn(),
+    setTargetAtTime: (target: number, at: number) => this.fades.push([target, at]),
     cancelScheduledValues: vi.fn(),
   });
   private node = () => ({
@@ -217,6 +221,74 @@ describe('Musik im Spiel', () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
+  it('weckt nach Pause oder verstecktem Tab den Ton wieder auf, außer er ist aus', () => {
+    const audio = new AudioManager(new EventBus());
+    gesture();
+    const ctx = FakeAudioContext.last!;
+    ctx.state = 'suspended';
+    audio.setPaused(true);
+    expect(ctx.resume).not.toHaveBeenCalled();
+    audio.setPaused(false);
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(ctx.resume).toHaveBeenCalledTimes(2);
+
+    audio.toggleMute();
+    audio.setPaused(true);
+    audio.setPaused(false);
+    expect(ctx.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('Boss und Medaille senken die Musik für 0,6 Sekunden ab', () => {
+    const bus = new EventBus();
+    new AudioManager(bus);
+    gesture();
+    const ctx = FakeAudioContext.last!;
+    const events = [
+      () => bus.emit('boss:spawned'),
+      () => bus.emit('boss:hit', { hpRemaining: 5, maxHp: 9, stage: 1, stagePopped: false }),
+      () => bus.emit('boss:defeated', { bonusPoints: 1 }),
+      () => bus.emit('round:finished', { score: 1, giftsSaved: 1, bossDefeated: true }),
+    ];
+    for (const emit of events) {
+      ctx.run(2);
+      ctx.fades.length = 0;
+      emit();
+      const [[lowered, from], [restored, until]] = ctx.fades;
+      expect(ctx.fades).toHaveLength(2);
+      expect(lowered).toBeLessThan(0.5);
+      expect(from).toBe(ctx.currentTime);
+      expect(restored).toBe(1);
+      expect(until - from).toBeCloseTo(0.6, 5);
+    }
+  });
+
+  it('eine neue Runde beginnt ihr Lied wieder von vorn', () => {
+    const play = vi.spyOn(MusicPlayer.prototype, 'play');
+    const bus = new EventBus();
+    new AudioManager(bus);
+    gesture();
+    const player = play.mock.contexts[0] as MusicPlayer;
+    const ctx = FakeAudioContext.last!;
+    bus.emit('state:changed', { from: 'MENU', to: 'PLAYING' });
+    ctx.run(10);
+    expect(player.positionBeats()).toBeGreaterThan(20);
+    bus.emit('state:changed', { from: 'PLAYING', to: 'ROUND_END' });
+    ctx.run(5);
+    bus.emit('state:changed', { from: 'ROUND_END', to: 'PLAYING' });
+    expect(play).toHaveBeenLastCalledWith('jingle-bells', expect.any(Number));
+    expect(player.positionBeats()).toBe(0);
+    ctx.starts.length = 0;
+    ctx.run(2);
+    expect(player.positionBeats()).toBeGreaterThan(0);
+    expect(ctx.starts.length).toBeGreaterThan(0);
+  });
+
   it('ein versteckter Tab schweigt, eine laufende VR-Sitzung nicht', () => {
     const bus = new EventBus();
     new AudioManager(bus);
@@ -244,13 +316,14 @@ describe('Effekte', () => {
     const audio = new AudioManager(bus);
     audio.unlockFromGesture();
     audio.setPaused(true);
-    const { starts } = FakeAudioContext.last!;
+    const { starts, volumes } = FakeAudioContext.last!;
     const sounds = (emit: () => void) => {
       starts.length = 0;
+      volumes.length = 0;
       emit();
       return starts.join(' ');
     };
-    return { bus, audio, sounds };
+    return { bus, audio, sounds, volumes };
   }
 
   it('Kobolde kichern auf drei Arten, nie zweimal gleich nacheinander', () => {
@@ -259,6 +332,43 @@ describe('Effekte', () => {
     const heard = Array.from({ length: 40 }, () => sounds(() => bus.emit('goblin:hit', hit)));
     expect(new Set(heard).size).toBe(3);
     expect(heard.some((sound, i) => sound === heard[i - 1])).toBe(false);
+  });
+
+  it('ein entwischter Kobold kichert kurz und leiser als ein getroffener', () => {
+    const { bus, sounds, volumes } = listen();
+    const at = { worldX: 0, worldY: 0, worldZ: 0 };
+    const starts = sounds(() => bus.emit('goblin:escaped', at)).split(' ').map(Number);
+    const loudest = Math.max(...volumes);
+    expect(Math.max(...starts)).toBeLessThan(0.3);
+    for (let i = 0; i < 10; i++) {
+      sounds(() => bus.emit('goblin:hit', { goblinId: 'g', isGolden: false, ...at }));
+      expect(loudest).toBeLessThan(Math.max(...volumes) / 1.5);
+    }
+  });
+
+  it('alle bisherigen Ereignisse klingen weiterhin', () => {
+    const { bus, sounds } = listen();
+    const at = { worldX: 0, worldY: 0, worldZ: 0 };
+    const events: Record<string, () => void> = {
+      click: () => bus.emit('ui:click'),
+      fire: () => bus.emit('snowball:fired', { isTurbo: false }),
+      turbo: () => bus.emit('snowball:fired', { isTurbo: true }),
+      grab: () => bus.emit('lasso:grab', { isGolden: false }),
+      throw: () => bus.emit('lasso:throw'),
+      hit: () => bus.emit('goblin:hit', { goblinId: 'g', isGolden: true, ...at }),
+      gift: () => bus.emit('gift:saved', { giftType: 'normal', points: 1, totalSaved: 1 }),
+      gold: () => bus.emit('gift:saved', { giftType: 'gold', points: 1, totalSaved: 1 }),
+      mega: () => bus.emit('gift:saved', { giftType: 'mega', points: 1, totalSaved: 1 }),
+      wave1: () => bus.emit('wave:changed', { phase: 1, label: '' }),
+      wave2: () => bus.emit('wave:changed', { phase: 2, label: '' }),
+      bossSpawned: () => bus.emit('boss:spawned'),
+      bossHit: () =>
+        bus.emit('boss:hit', { hpRemaining: 5, maxHp: 9, stage: 1, stagePopped: true }),
+      bossDefeated: () => bus.emit('boss:defeated', { bonusPoints: 1 }),
+      finished: () => bus.emit('round:finished', { score: 1, giftsSaved: 1, bossDefeated: true }),
+    };
+    const silent = Object.keys(events).filter((name) => sounds(events[name]) === '');
+    expect(silent).toEqual([]);
   });
 
   it('Entwischen, Sticker und Sternschnuppe klingen, aber nicht bei ausgeschaltetem Ton', () => {

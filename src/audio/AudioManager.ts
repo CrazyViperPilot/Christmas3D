@@ -142,7 +142,10 @@ export class AudioManager {
   private updateMusicHold(): void {
     // The game stands still in a hidden tab. In VR the page may count as hidden while it is being played.
     const hidden = document.visibilityState === 'hidden' && !this.inXR;
-    this.music?.setHeld(this.muted || this.paused || hidden);
+    const held = this.muted || this.paused || hidden;
+    this.music?.setHeld(held);
+    // The browser may have suspended the context meanwhile, e.g. when the headset was taken off.
+    if (!held) this.resumeContext();
   }
 
   private loadMuted(): boolean {

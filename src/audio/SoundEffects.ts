@@ -145,13 +145,11 @@ export class SoundEffects {
     }
   }
 
-  /** Cheeky "nya-nya, nya-nya-nya" and a little whoosh: teasing, never scolding. */
+  /** A short, soft "hi-hi-hi" from afar: friendly, and quieter than the giggle of a hit. */
   public goblinEscaped(): void {
-    const taunt = [783.99, 659.25, 880, 783.99, 659.25];
-    for (let i = 0; i < taunt.length; i++) {
-      this.playTone(taunt[i] * 0.94, taunt[i], 0.12, 'triangle', 0.28, i * 0.12);
-    }
-    this.playNoise(1400, 1.6, 0.25, 0.12, 0.58);
+    this.playTone(620, 700, 0.08, 'sine', 0.12);
+    this.playTone(720, 820, 0.08, 'sine', 0.12, 0.09);
+    this.playTone(640, 740, 0.11, 'sine', 0.11, 0.18);
   }
 
   /** A sticker is pressed on, then sparkles. */
