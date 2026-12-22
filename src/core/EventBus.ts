@@ -12,6 +12,7 @@ export type GameEventMap = {
   'target:hit': { targetId: string; totalHits: number; worldX: number; worldY: number; worldZ: number };
   'goblin:hit': { goblinId: string; isGolden: boolean; worldX: number; worldY: number; worldZ: number };
   'goblin:escaped': { worldX: number; worldY: number; worldZ: number };
+  'star:appeared': void;
   'star:caught': void;
   'sticker:unlocked': { ids: string[] };
   'gift:saved': { giftType: 'normal' | 'gold' | 'mega'; points: number; totalSaved: number };
