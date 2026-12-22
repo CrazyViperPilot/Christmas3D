@@ -27,7 +27,15 @@ const SLEDDER_WIDTH_FACTOR = 11.4 / 10.2;
 const PEEK_COUNT = 3;
 const PEEK_SECONDS = 3.2;
 const HIDE_SECONDS = 1.05;
-const PORTAL_EXIT_SECONDS = 0.5;
+
+/** Goblins grow out of a portal and shrink back into it in this time. */
+const PORTAL_GROW_SECONDS = 0.4;
+/** Size of a goblin inside a portal; not 0, because its matrix has to stay invertible. */
+const INSIDE_PORTAL_SCALE = 0.001;
+/** Meters per second between portals: as calm to follow as the far goblins on the winter clearing. */
+const PORTAL_PACE = { runner: 0.45, sledder: 0.7 };
+/** Even between neighboring portals there is time to aim: over 3 s at full size plus growing and shrinking. */
+const PORTAL_MIN_SECONDS = 3.2 + 2 * PORTAL_GROW_SECONDS;
 
 /**
  * @param speed goblin speed multiplier of the difficulty
@@ -66,6 +74,8 @@ function createCrossing(
     end.set(dir * width, 0, z + (random() - 0.5) * 2 * stretch);
   }
   if (fromPortals) pickPortals(layout.portals, random, start, end);
+  const portalSeconds = Math.max(PORTAL_MIN_SECONDS, start.distanceTo(end) / (PORTAL_PACE[kind] * speed));
+  const growSeconds = fromPortals ? PORTAL_GROW_SECONDS : 0;
 
   if (kind === 'runner') {
     return new CrossingPath({
@@ -73,9 +83,10 @@ function createCrossing(
       end,
       curveWidth: (1.4 + random() * 1.4) * stretch,
       halfWaves: 1,
-      seconds: (8.8 + random() * 2.4) / speed,
+      seconds: fromPortals ? portalSeconds : (8.8 + random() * 2.4) / speed,
       facePlayer: 0.32,
       scale: layout.goblinScale,
+      growSeconds,
     });
   }
   start.y = end.y = 0.05 * layout.goblinScale;
@@ -85,9 +96,10 @@ function createCrossing(
     curveWidth: 1.1 * stretch,
     // Whole waves lead exactly into the target portal; the odd half wave ends beside the lane.
     halfWaves: fromPortals ? 2 : 2.5,
-    seconds: (5.8 + random() * 1.4) / speed,
+    seconds: fromPortals ? portalSeconds : (5.8 + random() * 1.4) / speed,
     facePlayer: 0,
     scale: layout.goblinScale,
+    growSeconds,
   });
 }
 
@@ -114,6 +126,8 @@ interface CrossingShape {
   /** 0 = looks where it goes, 1 = looks at the player. */
   facePlayer: number;
   scale: number;
+  /** Time to grow at the start and to shrink at the end; 0 = always full size. */
+  growSeconds: number;
 }
 
 /** From start to end on a sine curve. */
@@ -121,7 +135,8 @@ class CrossingPath implements GoblinPath {
   constructor(private readonly shape: CrossingShape) {}
 
   public sample(age: number, out: PathSample): boolean {
-    const { start, end, curveWidth, halfWaves, seconds, facePlayer, scale } = this.shape;
+    const { start, end, curveWidth, halfWaves, seconds, facePlayer, scale, growSeconds } =
+      this.shape;
     const progress = age / seconds;
     if (progress >= 1) return false;
 
@@ -133,7 +148,7 @@ class CrossingPath implements GoblinPath {
     const moveZ = end.z - start.z + Math.cos(progress * wave) * wave * curveWidth;
     const playerAngle = Math.atan2(-out.position.x, -out.position.z);
     out.rotationY = lerpAngle(Math.atan2(moveX, moveZ), playerAngle, facePlayer);
-    out.scale = scale;
+    out.scale = scale * grown(Math.min(age, seconds - age), growSeconds);
     return true;
   }
 }
@@ -195,7 +210,7 @@ class PeekerPath implements GoblinPath {
     const sinceHide = sincePeek - this.peekSeconds;
     const peek = this.peeks[round % 2];
 
-    out.scale = this.scale;
+    out.scale = this.scale * this.portalGrowth(sincePeek, sinceHide);
     // Looks at the player while showing itself and keeps that heading on the way back
     out.rotationY = Math.atan2(-peek.x, -peek.z);
 
@@ -210,11 +225,25 @@ class PeekerPath implements GoblinPath {
     }
     if (this.fromPortal) {
       out.position.lerpVectors(peek, this.hidden, easeOut(7.4 * sinceHide));
-      return sinceHide < PORTAL_EXIT_SECONDS;
+      return sinceHide < PORTAL_GROW_SECONDS;
     }
     out.position.copy(peek).addScaledVector(this.toPlayer, -this.escapeSpeed * sinceHide);
     return out.position.length() <= this.escapeRadius;
   }
+
+  /** Comes out of the portal for every peek and is gone in between. */
+  private portalGrowth(sincePeek: number, sinceHide: number): number {
+    if (!this.fromPortal) return 1;
+    return sinceHide < 0
+      ? grown(sincePeek, PORTAL_GROW_SECONDS)
+      : grown(PORTAL_GROW_SECONDS - sinceHide, PORTAL_GROW_SECONDS);
+  }
+}
+
+/** Share of the full size after `time` of `duration` seconds, with soft start and end. */
+function grown(time: number, duration: number): number {
+  if (duration <= 0) return 1;
+  return Math.max(INSIDE_PORTAL_SCALE, THREE.MathUtils.smoothstep(time, 0, duration));
 }
 
 /** Quick start, soft arrival. */

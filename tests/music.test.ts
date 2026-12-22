@@ -376,12 +376,13 @@ describe('Effekte', () => {
     const events = [
       () => bus.emit('goblin:escaped', { worldX: 0, worldY: 0, worldZ: 0 }),
       () => bus.emit('sticker:unlocked', { ids: ['x'] }),
+      () => bus.emit('star:appeared'),
       () => bus.emit('star:caught'),
     ];
-    expect(new Set(events.map(sounds)).size).toBe(3);
+    expect(new Set(events.map(sounds)).size).toBe(4);
     expect(events.map(sounds)).not.toContain('');
     audio.toggleMute();
-    expect(events.map(sounds)).toEqual(['', '', '']);
+    expect(events.map(sounds)).toEqual(['', '', '', '']);
   });
 });
 

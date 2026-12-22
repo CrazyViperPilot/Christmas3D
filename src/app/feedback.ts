@@ -30,8 +30,7 @@ export function connectFeedback(ctx: GameContext): void {
   });
 
   bus.on('boss:hit', ({ hpRemaining, stage, stagePopped }) => {
-    position.copy(boss.group.position);
-    position.y += 2.5;
+    boss.getPopupPosition(position);
     if (stagePopped) {
       input.pulseLauncherHaptic(0.75, 120);
       input.pulseLassoHaptic(0.55, 100);
@@ -51,7 +50,7 @@ export function connectFeedback(ctx: GameContext): void {
     world.celebrate();
     input.pulseLauncherHaptic(0.85, 180);
     input.pulseLassoHaptic(0.85, 180);
-    popups.spawn(position.set(0, 2.4, -8.5), i18n.t.popupBossDefeated(bonusPoints), COLORS.gold, 1.5);
+    popups.spawn(boss.getPopupPosition(position), i18n.t.popupBossDefeated(bonusPoints), COLORS.gold, 1.5);
     hud.showHint(() => i18n.t.hintBossDefeated);
   });
 

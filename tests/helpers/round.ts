@@ -26,6 +26,7 @@ export interface RoundHarness {
   boss: SnowmanBoss;
   lasso: StarLasso;
   sleigh: Sleigh;
+  particles: ParticleBurstPool;
   /** Targets currently registered at the (fake) launcher. */
   targets: Set<AimTarget>;
   /** Advances the game in 0.05 s steps, in the same order as the app's main loop. */
@@ -78,6 +79,7 @@ export function createRound(difficulty: DifficultyId = 'snowflake'): RoundHarnes
     registerTarget: (target: AimTarget) => targets.add(target),
     unregisterTarget: (target: AimTarget) => targets.delete(target),
     setDifficulty: noop,
+    forEachSnowball: noop,
     activateTurbo: noop,
   } as unknown as SnowballLauncher;
 
@@ -114,6 +116,7 @@ export function createRound(difficulty: DifficultyId = 'snowflake'): RoundHarnes
     boss,
     lasso,
     sleigh,
+    particles,
     targets,
     step(seconds) {
       for (let i = Math.round(seconds / STEP_SECONDS); i > 0; i--) {
