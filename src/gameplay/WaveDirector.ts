@@ -17,6 +17,8 @@ const PHASE_1_DURATION = 50; // seconds
 const PHASE_2_DURATION = 55; // seconds
 const PHASE_3_MAX_DURATION = 65; // seconds for boss finale
 const TOTAL_ROUND_DURATION = PHASE_1_DURATION + PHASE_2_DURATION + PHASE_3_MAX_DURATION;
+const MEGA_GIFT_GRACE_DURATION = 14; // seconds to rescue the Mega-Gift after the boss
+const MEGA_GIFT_LANDING_DURATION = 2; // extra seconds for a Mega-Gift already on its way
 
 /**
  * Directs a complete ~2.5–3 minute Christmas rescue round:
@@ -43,7 +45,6 @@ export class WaveDirector {
 
   // Post-boss grace window so player can proudly lasso the Mega-Gift into the sleigh
   private bossDefeatedAt: number | null = null;
-  private megaSaved = false;
 
   // Aurora fireworks show after round completion
   private fireworksRemaining = 0;
@@ -85,7 +86,6 @@ export class WaveDirector {
     this.bus.on('gift:saved', ({ giftType }) => {
       if (!this.running) return;
       if (giftType === 'mega') {
-        this.megaSaved = true;
         // Let the player enjoy a quick celebration burst, then conclude cleanly
         this.finishRound();
       }
@@ -118,7 +118,11 @@ export class WaveDirector {
   }
 
   public getTimeRemainingSeconds(): number {
-    return Math.max(0, TOTAL_ROUND_DURATION - this.roundElapsed);
+    const remaining =
+      this.bossDefeatedAt !== null
+        ? this.getGraceRemainingSeconds()
+        : TOTAL_ROUND_DURATION - this.roundElapsed;
+    return Math.max(0, remaining);
   }
 
   public startNewRound(clearSleigh = true): void {
@@ -127,13 +131,13 @@ export class WaveDirector {
     this.roundElapsed = 0;
     this.spawnTimer = 0.4;
     this.bossDefeatedAt = null;
-    this.megaSaved = false;
     this.fireworksRemaining = 0;
 
     this.goblins.clearAll();
     this.gifts.clearAll();
     this.boss.reset();
     this.lasso.resetCounters();
+    this.lasso.setEnabled(true);
     this.score.reset();
     if (clearSleigh) {
       this.sleigh.clearSavedGifts();
@@ -152,7 +156,7 @@ export class WaveDirector {
     this.goblins.clearAll();
     this.gifts.clearAll();
     this.boss.reset();
-    this.lasso.releaseGrabbedWithoutSaving();
+    this.lasso.setEnabled(false);
   }
 
   /** Jump directly to Phase 3 (Giant Snowman Boss) for quick testing or boss practice. */
@@ -160,7 +164,7 @@ export class WaveDirector {
     if (!this.running) {
       this.startNewRound(true);
     }
-    if (this.phase === 3 && this.boss.isActive()) return;
+    if (this.bossDefeatedAt !== null || (this.phase === 3 && this.boss.isActive())) return;
 
     this.roundElapsed = PHASE_1_DURATION + PHASE_2_DURATION;
     this.enterPhase(3);
@@ -182,17 +186,26 @@ export class WaveDirector {
     // Spawn goblins tailored to the active phase & difficulty
     this.updateGoblinSpawning(dt);
 
-    // End conditions:
-    // 1. After defeating boss, allow up to 14s to lasso the Mega-Gift before wrapping up
-    if (this.bossDefeatedAt !== null && !this.megaSaved && this.roundElapsed - this.bossDefeatedAt >= 14) {
+    // A defeated boss leaves only the Mega-Gift grace period, even beyond the round time
+    const timeUp =
+      this.bossDefeatedAt !== null
+        ? this.isGraceOver()
+        : this.roundElapsed >= TOTAL_ROUND_DURATION;
+    if (timeUp) {
       this.finishRound();
-      return;
     }
+  }
 
-    // 2. Round timer expires
-    if (this.roundElapsed >= TOTAL_ROUND_DURATION) {
-      this.finishRound();
-    }
+  private isGraceOver(): boolean {
+    const remaining = this.getGraceRemainingSeconds();
+    if (remaining > 0) return false;
+    // A throw just before the deadline still gets the chance to land
+    return remaining <= -MEGA_GIFT_LANDING_DURATION || !this.lasso.isMegaGiftOnItsWay();
+  }
+
+  private getGraceRemainingSeconds(): number {
+    if (this.bossDefeatedAt === null) return 0;
+    return this.bossDefeatedAt + MEGA_GIFT_GRACE_DURATION - this.roundElapsed;
   }
 
   private enterPhase(nextPhase: WavePhase): void {
@@ -255,7 +268,7 @@ export class WaveDirector {
     this.running = false;
     this.goblins.clearAll();
     this.boss.reset();
-    this.lasso.releaseGrabbedWithoutSaving();
+    this.lasso.setEnabled(false);
 
     // Launch celebratory Aurora Fireworks show!
     this.fireworksRemaining = 7.5;
