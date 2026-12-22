@@ -14,7 +14,7 @@ Belegt = im laufenden Spiel oder Emulator nachgestellt.
 
 | Nr. | Schwere | Befund | Beleg | Ort |
 |---|---|---|---|---|
-| A1 | kritisch | **Veröffentlichung kaputt.** Der Workflow „Deploy Operation Nordpol“ scheiterte am 21.12. (404: Pages nicht aktiviert). Am 22.12. lief stattdessen „pages build and deployment“, also Auslieferung des Branches. Der enthält nur Quellcode; `index.html` lädt dort `/src/main.ts`, das kein Browser ausführt. | Actions-Läufe; Seite selbst nicht abgerufen | Repository-Einstellung |
+| A1 | kritisch | **Veröffentlichung kaputt.** Der Workflow „Deploy Operation Nordpol“ scheiterte am 21.12. (404: Pages nicht aktiviert). Am 22.12. lief stattdessen „pages build and deployment“, also Auslieferung des Branches. Der enthält nur Quellcode; `index.html` lädt dort `/src/main.ts`, das kein Browser ausführt. | belegt (Live-Seite am 22.12. abgerufen: Skript `/src/main.ts` antwortet mit 404) | Repository-Einstellung |
 | A2 | kritisch | **Werkzeuge in der falschen Hand.** Verbindet sich der linke Controller zuerst, hängt der Zuckerstangen-Werfer links, geschossen wird aber mit rechts. | belegt (Emulator); auf echter Quest abhängig von der Verbindungsreihenfolge | `XRControllers.ts:79`, `InputManager.ts:182` |
 | A3 | hoch | **Mega-Geschenk verpufft.** Wer den Boss kurz vor Zeitende besiegt, hat statt 14 s nur die Restzeit zum Einsammeln (gemessen: 2 s bei Sieg nach 168 s). | belegt | `WaveDirector.ts:187-195` |
 | A4 | hoch | **Speicher wächst mit jeder Runde.** 131 → 1463 → 2636 → 4015 Geometrien nach drei Runden, nichts wird freigegeben (`dispose` kommt im Code nicht vor). Beim Abwechselnd-Spielen droht Ruckeln oder Absturz. | belegt | `Goblin.ts`, `Gift.ts`, `SnowmanBoss.ts`, `Sleigh.ts` |
