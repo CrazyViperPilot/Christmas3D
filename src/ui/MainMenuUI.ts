@@ -1,15 +1,12 @@
 import * as THREE from 'three';
-import { DifficultyId } from '../core/Config';
 import { i18n } from '../core/I18n';
 import type { Handedness } from '../input/XRControllers';
-import { GameMode, PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
+import { GameMode, ProfileStore } from '../persistence/ProfileStore';
+import { ProfileSection, ProfileSectionActions } from './ProfileSection';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
-export interface MainMenuActions {
+export interface MainMenuActions extends ProfileSectionActions {
   onStartRound: () => void;
-  onOpenNewPlayerKeyboard: () => void;
-  onOpenRenameKeyboard: (player: PlayerProfile) => void;
-  onDifficultyChanged: (difficulty: DifficultyId) => void;
   onModeChanged: (mode: GameMode) => void;
   onToggleHandedness: () => Handedness;
   onToggleMute: () => boolean;
@@ -20,7 +17,7 @@ export interface MainMenuActions {
  * Spatial 3D Main Menu floating in the winter clearing (German & Polish):
  * - Instant 1-click DE/PL language switch directly in VR
  * - One-click player profile cards (with personal bests)
- * - Add / Rename player via 3D VRKeyboard
+ * - Add / Rename player via 3D VRKeyboard, delete with a second press
  * - Mode toggle (Solo vs. Sisters Team Sleigh), Difficulty, Hand & Sound toggles
  * - Live Top-5 Hall of Fame leaderboard per difficulty
  */
@@ -29,6 +26,7 @@ export class MainMenuUI {
 
   private readonly store: ProfileStore;
   private readonly actions: MainMenuActions;
+  private readonly profiles: ProfileSection;
   private handedness: Handedness = 'right';
   private muted = false;
 
@@ -45,6 +43,7 @@ export class MainMenuUI {
       position: new THREE.Vector3(0, 1.48, -2.18),
     });
 
+    this.profiles = new ProfileSection(this.panel, store, actions);
     this.panel.setRenderer(() => this.render());
     i18n.onChange(() => this.panel.redraw());
   }
@@ -59,7 +58,9 @@ export class MainMenuUI {
     this.panel.redraw();
   }
 
+  /** Redraws after outside changes and whenever the menu opens. */
   public refresh(): void {
+    this.profiles.reset();
     this.panel.redraw();
   }
 
@@ -94,87 +95,10 @@ export class MainMenuUI {
       }
     );
 
-    // --- LEFT SECTION: Player Profiles (x: 58..758) ---
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#8ae9ff';
-    ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText(t.menuWhoPlays, 58, 168);
-
-    this.panel.addButton(
-      'btn-add-player',
-      380,
-      144,
-      190,
-      48,
-      t.menuNewPlayer,
-      () => this.actions.onOpenNewPlayerKeyboard(),
-      {
-        bg: 'rgba(46, 196, 182, 0.35)',
-        hoverBg: 'rgba(46, 196, 182, 0.72)',
-        border: '#6ef3d6',
-        font: '800 22px system-ui, sans-serif',
-        radius: 12,
-      }
-    );
-
-    this.panel.addButton(
-      'btn-rename-player',
-      582,
-      144,
-      176,
-      48,
-      t.menuRename,
-      () => this.actions.onOpenRenameKeyboard(active),
-      {
-        bg: 'rgba(255, 255, 255, 0.12)',
-        hoverBg: 'rgba(255, 255, 255, 0.25)',
-        font: '700 21px system-ui, sans-serif',
-        radius: 12,
-      }
-    );
-
-    // Player cards grid (up to 6 visible cards, 2 columns x 3 rows)
-    const profiles = this.store.getProfiles().slice(0, 6);
-    const cardW = 342;
-    const cardH = 74;
-    const cardGapX = 16;
-    const cardGapY = 14;
-
-    for (let i = 0; i < profiles.length; i++) {
-      const p = profiles[i];
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const x = 58 + col * (cardW + cardGapX);
-      const y = 206 + row * (cardH + cardGapY);
-      const isSelected = p.id === active.id;
-      const best = this.store.getPersonalBest(p, p.preferredDifficulty);
-
-      this.panel.addButton(
-        `profile-${p.id}`,
-        x,
-        y,
-        cardW,
-        cardH,
-        `${p.icon}  ${p.name}  (${t.menuPlayerPoints(best)})`,
-        () => {
-          const picked = this.store.setActivePlayer(p.id);
-          this.actions.onDifficultyChanged(picked.preferredDifficulty);
-          this.panel.redraw();
-        },
-        {
-          bg: isSelected ? 'rgba(255, 209, 102, 0.22)' : 'rgba(255, 255, 255, 0.08)',
-          hoverBg: 'rgba(255, 255, 255, 0.2)',
-          border: isSelected ? p.color : 'rgba(145, 224, 255, 0.25)',
-          active: isSelected,
-          font: '800 24px system-ui, sans-serif',
-          radius: 16,
-        }
-      );
-    }
+    this.profiles.render(active);
 
     // --- SETTINGS SECTION ---
-    const settingsY = 472;
+    const settingsY = 488;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#8ae9ff';
     ctx.font = '800 24px system-ui, sans-serif';
@@ -184,9 +108,9 @@ export class MainMenuUI {
     this.panel.addButton(
       'diff-snowflake',
       58,
-      settingsY + 24,
+      settingsY + 20,
       342,
-      62,
+      58,
       t.diffSnowflakeFull,
       () => {
         this.store.updatePlayer(active.id, { preferredDifficulty: 'snowflake' });
@@ -205,9 +129,9 @@ export class MainMenuUI {
     this.panel.addButton(
       'diff-pro',
       416,
-      settingsY + 24,
+      settingsY + 20,
       342,
-      62,
+      58,
       t.diffProFull,
       () => {
         this.store.updatePlayer(active.id, { preferredDifficulty: 'pro' });
@@ -224,13 +148,13 @@ export class MainMenuUI {
     );
 
     // Mode + Handedness + Audio row
-    const row2Y = settingsY + 100;
+    const row2Y = settingsY + 90;
     this.panel.addButton(
       'mode-solo',
       58,
       row2Y,
       174,
-      62,
+      58,
       t.menuModeSolo,
       () => {
         this.store.setGameMode('solo');
@@ -251,7 +175,7 @@ export class MainMenuUI {
       244,
       row2Y,
       204,
-      62,
+      58,
       t.menuModeTeam(team.giftsSaved, team.goal),
       () => {
         this.store.setGameMode('team');
@@ -272,7 +196,7 @@ export class MainMenuUI {
       460,
       row2Y,
       148,
-      62,
+      58,
       this.handedness === 'right' ? t.menuHandRight : t.menuHandLeft,
       () => {
         this.handedness = this.actions.onToggleHandedness();
@@ -291,7 +215,7 @@ export class MainMenuUI {
       620,
       row2Y,
       138,
-      62,
+      58,
       this.muted ? t.menuSoundOff : t.menuSoundOn,
       () => {
         this.muted = this.actions.onToggleMute();

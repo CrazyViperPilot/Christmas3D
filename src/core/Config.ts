@@ -2,8 +2,6 @@ export type DifficultyId = 'snowflake' | 'pro';
 
 export interface DifficultyConfig {
   id: DifficultyId;
-  label: string;
-  subtitle: string;
   goblinSpeedMultiplier: number;
   aimAssistRadius: number;
   sleighMagnetRadius: number;
@@ -13,8 +11,6 @@ export interface DifficultyConfig {
 export const DIFFICULTIES: Record<DifficultyId, DifficultyConfig> = {
   snowflake: {
     id: 'snowflake',
-    label: 'Schneeflocke',
-    subtitle: 'Entspannt & magisch (ideal ab 8 J.)',
     goblinSpeedMultiplier: 0.78,
     aimAssistRadius: 0.65,
     sleighMagnetRadius: 1.5,
@@ -22,8 +18,6 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyConfig> = {
   },
   pro: {
     id: 'pro',
-    label: 'Nordpol-Profi',
-    subtitle: 'Flott & knackig (ideal ab 10 J.)',
     goblinSpeedMultiplier: 1.15,
     aimAssistRadius: 0.32,
     sleighMagnetRadius: 1.05,
