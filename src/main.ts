@@ -12,6 +12,7 @@ import { ScorePopupPool } from './gameplay/ScorePopupPool';
 import { SnowballLauncher } from './gameplay/SnowballLauncher';
 import { GiftManager, pickGiftPalette } from './gameplay/Gift';
 import { GoblinManager } from './gameplay/Goblin';
+import { createRoomLayout, createWinterLayout } from './gameplay/PlayLayout';
 import { StarLasso } from './gameplay/StarLasso';
 import { ScoreManager } from './gameplay/ScoreManager';
 import { SnowmanBoss } from './gameplay/SnowmanBoss';
@@ -126,6 +127,12 @@ async function bootstrap(): Promise<void> {
     particles,
   });
   const hudSign = new DiegeticHUD();
+  passthroughMode.setLayoutTargets({
+    winter: createWinterLayout(props.hidingSpots),
+    room: createRoomLayout(),
+    targets: [goblins, gifts, snowmanBoss, sleigh],
+    sign: hudSign.group,
+  });
 
   engine.scene.add(gifts.group);
   engine.scene.add(goblins.group);
@@ -460,7 +467,7 @@ async function bootstrap(): Promise<void> {
   });
 
   bus.on('boss:hit', ({ hpRemaining, stage, stagePopped }) => {
-    const bossPos = snowmanBoss.group.position.clone().add(new THREE.Vector3(0, 2.5, 0));
+    const bossPos = snowmanBoss.getPopupPosition(new THREE.Vector3());
     if (stagePopped) {
       input.pulseLauncherHaptic(0.75, 120);
       input.pulseLassoHaptic(0.55, 100);
@@ -487,7 +494,7 @@ async function bootstrap(): Promise<void> {
     input.pulseLauncherHaptic(0.85, 180);
     input.pulseLassoHaptic(0.85, 180);
     scorePopups.spawn(
-      new THREE.Vector3(0, 2.4, -8.5),
+      snowmanBoss.getPopupPosition(new THREE.Vector3()),
       i18n.t.popupBossDefeated(bonusPoints),
       '#ffd166',
       1.5

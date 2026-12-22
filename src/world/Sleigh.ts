@@ -5,6 +5,11 @@ import { WORLD_CONFIG } from '../core/Config';
 /** Presents in the cargo bay before the storage has to grow. */
 const CARGO_START_CAPACITY = 96;
 
+interface SleighPlace {
+  sleighPosition: THREE.Vector3;
+  sleighScale: number;
+}
+
 /**
  * Santa's festive sleigh positioned next to the player.
  * Provides a visible gift cargo bay and drop-zone helpers for Paket 4+.
@@ -62,6 +67,12 @@ export class Sleigh {
     });
     this.cargoBoxes.castShadow = true;
     this.cargoRibbons = this.addCargoMesh(buildCargoRibbon(), { roughness: 0.3, metalness: 0.25 });
+  }
+
+  /** Moves the sleigh with its cargo and drop zone, e.g. closer and smaller in a living room. */
+  public setLayout(layout: SleighPlace): void {
+    this.group.position.copy(layout.sleighPosition);
+    this.group.scale.setScalar(layout.sleighScale);
   }
 
   /** World position of the sleigh cargo drop zone for magnet & collision checks. */
@@ -134,6 +145,8 @@ export class Sleigh {
       CARGO_START_CAPACITY
     );
     mesh.count = 0;
+    // Colors from the start: adding them later would compile a new shader in the middle of a round
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CARGO_START_CAPACITY * 3), 3);
     this.cargoGroup.add(mesh);
     return mesh;
   }
