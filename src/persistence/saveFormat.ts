@@ -30,6 +30,8 @@ export interface TeamProgress {
   giftsSaved: number;
   goal: number;
   contributors: string[];
+  /** Profiles that have played for this sleigh. Names may repeat or change, ids do not. */
+  contributorIds: string[];
   completedCount: number;
 }
 
@@ -75,6 +77,7 @@ export function newProfile(id: string, name: string, index: number): PlayerProfi
     totalGiftsSaved: 0,
     roundsPlayed: 0,
     stickers: [],
+    newStickers: [],
   };
 }
 
@@ -94,6 +97,7 @@ export function normalizeSave(raw: unknown): PersistedData {
 
   const activeId = asId(save.activePlayerId);
   const team = asRecord(save.teamProgress);
+  const contributors = asArray(team.contributors).filter((c) => typeof c === 'string');
   return {
     version: 1,
     profiles,
@@ -103,10 +107,17 @@ export function normalizeSave(raw: unknown): PersistedData {
     teamProgress: {
       giftsSaved: asCount(team.giftsSaved),
       goal: asCount(team.goal) || TEAM_DEFAULT_GOAL,
-      contributors: asArray(team.contributors).filter((c) => typeof c === 'string'),
+      contributors,
+      contributorIds: normalizeContributorIds(team.contributorIds, contributors, profiles),
       completedCount: asCount(team.completedCount),
     },
   };
+}
+
+/** Older saves only know the names, so their ids are looked up once. */
+function normalizeContributorIds(raw: unknown, names: string[], profiles: PlayerProfile[]): string[] {
+  if (Array.isArray(raw)) return raw.map(asId).filter((id) => id !== '');
+  return profiles.filter((p) => names.includes(p.name)).map((p) => p.id);
 }
 
 function normalizeProfiles(list: unknown[]): PlayerProfile[] {
@@ -114,6 +125,7 @@ function normalizeProfiles(list: unknown[]): PlayerProfile[] {
   const ids = repairIds(records, 'player-restored');
   return records.map((p, i) => {
     const base = newProfile(ids[i], asText(p.name, defaultPlayerName(i)), i);
+    const stickers = asStickers(p.stickers);
     return {
       ...base,
       color: asText(p.color, base.color),
@@ -124,7 +136,8 @@ function normalizeProfiles(list: unknown[]): PlayerProfile[] {
       bestScorePro: asCount(p.bestScorePro),
       totalGiftsSaved: asCount(p.totalGiftsSaved),
       roundsPlayed: asCount(p.roundsPlayed),
-      stickers: asStickers(p.stickers),
+      stickers,
+      newStickers: asStickers(p.newStickers).filter((id) => stickers.includes(id)),
     };
   });
 }

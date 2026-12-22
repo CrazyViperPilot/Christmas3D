@@ -1,6 +1,9 @@
 /** Sticker album. Every sticker has a name and a hint how to get it, keyed by its `StickerId`. */
 export const de = {
   albumButton: (collected: number, total: number) => `📖 Album ${collected}/${total}`,
+  /** With stickers she has not looked at yet. */
+  albumButtonNew: (collected: number, total: number) => `📖 Album ${collected}/${total} ⭐`,
+  albumNew: 'NEU',
   albumTitle: 'Dein Stickeralbum',
   albumComplete: 'Album voll! Du bist super!',
   albumCount: (collected: number, total: number) => `${collected} von ${total}`,
@@ -19,9 +22,9 @@ export const de = {
   'sticker-gold-3': 'Goldrausch',
   'stickerHint-gold-3': '3 goldene Geschenke in einer Runde',
   'sticker-combo-5': 'Glitzer-Serie',
-  'stickerHint-combo-5': 'Schaffe eine x5-Kombo',
+  'stickerHint-combo-5': 'Triff 5-mal schnell hintereinander',
   'sticker-combo-10': 'Regenbogen-Serie',
-  'stickerHint-combo-10': 'Schaffe eine x10-Kombo',
+  'stickerHint-combo-10': 'Triff 10-mal schnell hintereinander',
   'sticker-boss': 'Schneemann-Schreck',
   'stickerHint-boss': 'Besiege den Riesen-Schneemann',
   'sticker-mega': 'Mega-Geschenk',
@@ -34,6 +37,8 @@ export const de = {
 
 export const pl: typeof de = {
   albumButton: (collected, total) => `📖 Album ${collected}/${total}`,
+  albumButtonNew: (collected, total) => `📖 Album ${collected}/${total} ⭐`,
+  albumNew: 'NOWE',
   albumTitle: 'Twój album z naklejkami',
   albumComplete: 'Album pełny! Brawo!',
   albumCount: (collected, total) => `${collected} z ${total}`,
@@ -52,14 +57,14 @@ export const pl: typeof de = {
   'sticker-gold-3': 'Gorączka złota',
   'stickerHint-gold-3': 'Uratuj 3 złote prezenty w jednej rundzie',
   'sticker-combo-5': 'Brokatowa seria',
-  'stickerHint-combo-5': 'Zrób kombo x5',
+  'stickerHint-combo-5': 'Traf 5 razy szybko pod rząd',
   'sticker-combo-10': 'Tęczowa seria',
-  'stickerHint-combo-10': 'Zrób kombo x10',
+  'stickerHint-combo-10': 'Traf 10 razy szybko pod rząd',
   'sticker-boss': 'Postrach bałwanów',
   'stickerHint-boss': 'Pokonaj Wielkiego Bałwana',
   'sticker-mega': 'Mega-Prezent',
   'stickerHint-mega': 'Uratuj Mega-Prezent',
-  'sticker-rounds-10': 'Stały gość na biegunie',
+  'sticker-rounds-10': 'Stała bywalczyni bieguna',
   'stickerHint-rounds-10': 'Zagraj łącznie 10 rund',
   'sticker-team': 'Razem damy radę',
   'stickerHint-team': 'Zapełnijcie razem wspólne sanie',

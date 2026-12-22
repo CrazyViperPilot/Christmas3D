@@ -35,6 +35,8 @@ export interface PlayerProfile {
   roundsPlayed: number;
   /** Collected album stickers, oldest first. */
   stickers: StickerId[];
+  /** Those of them she has not yet seen in the album. */
+  newStickers: StickerId[];
 }
 
 export const AWARD_IDS = [

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { StickerId } from '../../core/types';
 import { i18n } from '../../i18n';
+import { UI_FONT } from '../../ui/theme';
 import { drawRoundedRect } from '../../ui/VRPanel';
 import type { Sleigh } from '../../world/Sleigh';
-import { createStickerArt } from './stickerArt';
+import { getStickerArt } from './stickerArt';
 import { STICKERS } from './stickers';
 
 const MAX_FLIGHTS = 3;
@@ -12,10 +13,12 @@ const START_DELAY = 1.2;
 const FLIGHT_SECONDS = 2.4;
 const POP_SECONDS = 0.3;
 const FADE_SECONDS = 0.4;
+/** Sizes at the big sleigh in the snow; near and small in a living room, the sticker shrinks with it. */
 const RISE_METERS = 0.85;
 const WIDTH_METERS = 1.5;
+/** Below this share of the full size, the name could no longer be read. */
+const MIN_SCALE = 0.4;
 
-const FONT = 'system-ui, sans-serif';
 const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 320;
 const ART_SIZE = 236;
@@ -30,6 +33,7 @@ export class StickerPopup {
   private readonly material: THREE.SpriteMaterial;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly start = new THREE.Vector3();
+  private layoutScale = 1;
   private queue: StickerId[] = [];
   private current: StickerId | null = null;
   private onFirstFlight: (() => void) | null = null;
@@ -53,6 +57,8 @@ export class StickerPopup {
     this.sprite = new THREE.Sprite(this.material);
     this.sprite.name = 'StickerPopup';
     this.sprite.visible = false;
+    // Now rather than in the middle of the game
+    for (const { emoji } of STICKERS) getStickerArt(emoji);
     i18n.onChange(() => {
       if (this.current) this.draw(this.current);
     });
@@ -86,11 +92,11 @@ export class StickerPopup {
 
     // Grows slightly too big and springs back
     const left = 1 - Math.min(1, this.time / POP_SECONDS);
-    const width = WIDTH_METERS * (1 - 2.7 * left ** 3 + 1.7 * left ** 2);
+    const width = WIDTH_METERS * this.layoutScale * (1 - 2.7 * left ** 3 + 1.7 * left ** 2);
     this.sprite.scale.set(width, width * (CANVAS_HEIGHT / CANVAS_WIDTH), 1);
     const progress = this.time / FLIGHT_SECONDS;
     this.sprite.position.copy(this.start);
-    this.sprite.position.y += RISE_METERS * (1 - (1 - progress) ** 3);
+    this.sprite.position.y += RISE_METERS * this.layoutScale * (1 - (1 - progress) ** 3);
     this.material.rotation = Math.sin(this.time * 4) * 0.07;
     this.material.opacity = Math.min(1, (FLIGHT_SECONDS - this.time) / FADE_SECONDS);
   }
@@ -98,6 +104,7 @@ export class StickerPopup {
   private launchNext(): void {
     this.current = this.queue.shift()!;
     this.time = 0;
+    this.layoutScale = Math.max(MIN_SCALE, this.sleigh.group.scale.x);
     this.sleigh.getDropZoneWorldPosition(this.start);
     this.sleigh.pulseCelebrate();
     this.draw(this.current);
@@ -111,14 +118,14 @@ export class StickerPopup {
     const { ctx } = this;
     const { emoji } = STICKERS.find((sticker) => sticker.id === id)!;
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    ctx.drawImage(createStickerArt(emoji), (CANVAS_WIDTH - ART_SIZE) / 2, 0, ART_SIZE, ART_SIZE);
+    ctx.drawImage(getStickerArt(emoji), (CANVAS_WIDTH - ART_SIZE) / 2, 0, ART_SIZE, ART_SIZE);
 
     const labelY = CANVAS_HEIGHT - LABEL_HEIGHT - 4;
     drawRoundedRect(ctx, 4, labelY, CANVAS_WIDTH - 8, LABEL_HEIGHT, LABEL_HEIGHT / 2);
     ctx.fillStyle = '#ffd166';
     ctx.fill();
     ctx.fillStyle = '#4a2c52';
-    ctx.font = `900 40px ${FONT}`;
+    ctx.font = `800 40px ${UI_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(i18n.t[`sticker-${id}`], CANVAS_WIDTH / 2, labelY + LABEL_HEIGHT / 2 + 2, CANVAS_WIDTH - 44);

@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import type { PlayerProfile } from '../../core/types';
+import type { PlayerProfile, StickerId } from '../../core/types';
 import { i18n } from '../../i18n';
+import { COLORS, UI_FONT } from '../../ui/theme';
 import { drawRoundedRect, VRPanel } from '../../ui/VRPanel';
-import { createSilhouette, createStickerArt } from './stickerArt';
+import { getStickerArt, getStickerShape } from './stickerArt';
 import { Sticker, STICKERS } from './stickers';
 
 export interface AlbumActions {
   onBack: () => void;
 }
 
-const FONT = 'system-ui, sans-serif';
 const INK = '#4a2c52';
 const COLUMNS = 4;
 const PAGE_TOP = 116;
@@ -36,8 +36,8 @@ export class AlbumPanel {
   public readonly panel: VRPanel;
 
   private readonly actions: AlbumActions;
-  private readonly artCache = new Map<string, HTMLCanvasElement>();
   private player: PlayerProfile | null = null;
+  private newStickers: readonly StickerId[] = [];
 
   constructor(actions: AlbumActions) {
     this.actions = actions;
@@ -56,9 +56,10 @@ export class AlbumPanel {
     });
   }
 
-  /** Whose album it is. Takes effect with the next redraw. */
+  /** Whose album it is. What is new now stays marked until the next call, however often it is redrawn. */
   public setPlayer(player: PlayerProfile): void {
     this.player = player;
+    this.newStickers = [...player.newStickers];
   }
 
   private render(): void {
@@ -73,6 +74,7 @@ export class AlbumPanel {
       const y = PAGE_TOP + SLOT_GAP + Math.floor(i / COLUMNS) * (SLOT_HEIGHT + SLOT_GAP);
       if (collected.includes(sticker.id)) {
         this.drawCollected(sticker, i, x, y, i18n.t[`sticker-${sticker.id}`]);
+        if (this.newStickers.includes(sticker.id)) this.drawNewMark(x, y);
       } else {
         this.drawMissing(sticker, x, y, i18n.t[`stickerHint-${sticker.id}`]);
       }
@@ -99,24 +101,24 @@ export class AlbumPanel {
       bg: 'rgba(255, 255, 255, 0.2)',
       hoverBg: 'rgba(255, 255, 255, 0.4)',
       border: '#ffd166',
-      font: `800 28px ${FONT}`,
+      font: `800 28px ${UI_FONT}`,
       radius: 20,
     });
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 42px ${FONT}`;
+    ctx.font = `800 42px ${UI_FONT}`;
     ctx.fillText(count === total ? t.albumComplete : t.albumTitle, 660, 42, 700);
     ctx.fillStyle = '#ffe3a3';
-    ctx.font = `800 28px ${FONT}`;
+    ctx.font = `800 28px ${UI_FONT}`;
     ctx.fillText(`${player.icon} ${player.name}`, 660, 86, 700);
 
     drawRoundedRect(ctx, 1048, 24, 236, 72, 36);
     ctx.fillStyle = '#ffd166';
     ctx.fill();
     ctx.fillStyle = INK;
-    ctx.font = `900 36px ${FONT}`;
+    ctx.font = `800 36px ${UI_FONT}`;
     ctx.fillText(t.albumCount(count, total), 1166, 62, 210);
   }
 
@@ -148,11 +150,29 @@ export class AlbumPanel {
     ctx.save();
     ctx.translate(x + SLOT_WIDTH / 2, y + ART_CENTER_Y);
     ctx.rotate((TILTS[index] * Math.PI) / 180);
-    const art = this.getArt(`${sticker.id}-art`, () => createStickerArt(sticker.emoji));
-    ctx.drawImage(art, -ART_SIZE / 2, -ART_SIZE / 2, ART_SIZE, ART_SIZE);
+    ctx.drawImage(getStickerArt(sticker.emoji), -ART_SIZE / 2, -ART_SIZE / 2, ART_SIZE, ART_SIZE);
     ctx.restore();
 
-    this.drawCaption(name, x, y, `800 25px ${FONT}`);
+    this.drawCaption(name, x, y, `800 25px ${UI_FONT}`);
+  }
+
+  private drawNewMark(x: number, y: number): void {
+    const ctx = this.panel.getContext();
+    ctx.save();
+    ctx.translate(x + SLOT_WIDTH - 50, y + 28);
+    ctx.rotate(0.14);
+    drawRoundedRect(ctx, -42, -19, 84, 38, 19);
+    ctx.fillStyle = COLORS.red;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COLORS.white;
+    ctx.stroke();
+    ctx.fillStyle = COLORS.white;
+    ctx.font = `800 24px ${UI_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(i18n.t.albumNew, 0, 2, 72);
+    ctx.restore();
   }
 
   private drawMissing(sticker: Sticker, x: number, y: number, hint: string): void {
@@ -165,9 +185,9 @@ export class AlbumPanel {
     ctx.stroke();
     ctx.restore();
 
-    const shape = this.getArt(`${sticker.id}-shape`, () => createSilhouette(sticker.emoji, SHAPE));
+    const shape = getStickerShape(sticker.emoji, SHAPE);
     ctx.drawImage(shape, x + (SLOT_WIDTH - ART_SIZE) / 2, y + ART_CENTER_Y - ART_SIZE / 2, ART_SIZE, ART_SIZE);
-    this.drawCaption(hint, x, y, `700 23px ${FONT}`);
+    this.drawCaption(hint, x, y, `700 23px ${UI_FONT}`);
   }
 
   /** One or two centered lines at the bottom of a slot. */
@@ -181,15 +201,6 @@ export class AlbumPanel {
     const lines = splitLines(ctx, text, maxWidth);
     const firstY = y + (lines.length === 1 ? 176 : 162);
     lines.forEach((line, i) => ctx.fillText(line, x + SLOT_WIDTH / 2, firstY + i * 26, maxWidth));
-  }
-
-  private getArt(key: string, create: () => HTMLCanvasElement): HTMLCanvasElement {
-    let art = this.artCache.get(key);
-    if (!art) {
-      art = create();
-      this.artCache.set(key, art);
-    }
-    return art;
   }
 }
 

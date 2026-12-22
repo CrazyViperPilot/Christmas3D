@@ -5,8 +5,29 @@ const EMOJI_FONT = '126px system-ui, sans-serif';
 const PAPER_EDGE = 9;
 const EDGE_STEPS = 24;
 
+const artCache = new Map<string, HTMLCanvasElement>();
+
+/** The emoji as a sticker. Drawn once and shared, so never draw on the returned canvas. */
+export function getStickerArt(emoji: string): HTMLCanvasElement {
+  return cached(emoji, () => createStickerArt(emoji));
+}
+
+/** The emoji filled with one color. Drawn once and shared like the sticker. */
+export function getStickerShape(emoji: string, color: string): HTMLCanvasElement {
+  return cached(`${emoji}|${color}`, () => createSilhouette(emoji, color));
+}
+
+function cached(key: string, create: () => HTMLCanvasElement): HTMLCanvasElement {
+  let art = artCache.get(key);
+  if (!art) {
+    art = create();
+    artCache.set(key, art);
+  }
+  return art;
+}
+
 /** The emoji as a glossy die-cut sticker: white paper edge and a soft shadow. */
-export function createStickerArt(emoji: string): HTMLCanvasElement {
+function createStickerArt(emoji: string): HTMLCanvasElement {
   const paper = createSilhouette(emoji, '#ffffff');
   const { canvas, ctx } = createLayer();
   ctx.shadowColor = 'rgba(74, 44, 82, 0.35)';
@@ -18,8 +39,7 @@ export function createStickerArt(emoji: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** The emoji filled with one color. */
-export function createSilhouette(emoji: string, color: string): HTMLCanvasElement {
+function createSilhouette(emoji: string, color: string): HTMLCanvasElement {
   const { canvas, ctx } = createLayer();
   drawEmoji(ctx, emoji);
   ctx.globalCompositeOperation = 'source-in';

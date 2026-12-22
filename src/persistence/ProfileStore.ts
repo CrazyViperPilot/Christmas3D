@@ -98,10 +98,7 @@ export class ProfileStore {
 
     if (patch.name !== undefined) {
       const cleaned = patch.name.trim().slice(0, 14);
-      if (cleaned.length > 0) {
-        this.renameContributor(profile.name, cleaned);
-        profile.name = cleaned;
-      }
+      if (cleaned.length > 0) profile.name = cleaned;
     }
     if (patch.icon !== undefined) profile.icon = patch.icon;
     if (patch.color !== undefined) profile.color = patch.color;
@@ -121,9 +118,18 @@ export class ProfileStore {
     const added = [...new Set(ids)].filter((id) => !profile.stickers.includes(id));
     if (added.length > 0) {
       profile.stickers.push(...added);
+      profile.newStickers.push(...added);
       this.save();
     }
     return added;
+  }
+
+  /** Call once she has seen her album: from now on none of her stickers counts as new. */
+  public markStickersSeen(playerId: string): void {
+    const profile = this.data.profiles.find((p) => p.id === playerId);
+    if (!profile || profile.newStickers.length === 0) return;
+    profile.newStickers = [];
+    this.save();
   }
 
   /** Removes a profile but keeps its entries on the leaderboard. The last profile stays. */
@@ -150,18 +156,30 @@ export class ProfileStore {
   }
 
   public getTeamProgress(): TeamProgress {
-    return { ...this.data.teamProgress, contributors: [...this.data.teamProgress.contributors] };
+    const { teamProgress } = this.data;
+    return {
+      ...teamProgress,
+      contributors: [...teamProgress.contributors],
+      contributorIds: [...teamProgress.contributorIds],
+    };
   }
 
   /** Everyone who has played for the current team sleigh and still has a profile. */
   public getTeamContributors(): PlayerProfile[] {
-    const { contributors } = this.data.teamProgress;
-    return this.data.profiles.filter((p) => contributors.includes(p.name));
+    const { contributorIds } = this.data.teamProgress;
+    return this.data.profiles.filter((p) => contributorIds.includes(p.id));
+  }
+
+  /** True from the round that filled the team sleigh until it is emptied; always false when playing solo. */
+  public isTeamGoalReached(): boolean {
+    const { giftsSaved, goal } = this.data.teamProgress;
+    return this.data.gameMode === 'team' && giftsSaved >= goal;
   }
 
   public resetTeamSleigh(): void {
     this.data.teamProgress.giftsSaved = 0;
     this.data.teamProgress.contributors = [];
+    this.data.teamProgress.contributorIds = [];
     this.save();
   }
 
@@ -227,6 +245,9 @@ export class ProfileStore {
       if (!this.data.teamProgress.contributors.includes(player.name)) {
         this.data.teamProgress.contributors.push(player.name);
       }
+      if (!this.data.teamProgress.contributorIds.includes(player.id)) {
+        this.data.teamProgress.contributorIds.push(player.id);
+      }
       if (wasBelow && this.data.teamProgress.giftsSaved >= this.data.teamProgress.goal) {
         teamGoalReachedNow = true;
         this.data.teamProgress.completedCount += 1;
@@ -235,13 +256,6 @@ export class ProfileStore {
 
     this.save();
     return { isNewPersonalBest, teamGoalReachedNow, player };
-  }
-
-  /** Contributors are stored by name, so a renamed child would lose her share. */
-  private renameContributor(from: string, to: string): void {
-    const { contributors } = this.data.teamProgress;
-    const index = contributors.indexOf(from);
-    if (index !== -1) contributors[index] = to;
   }
 
   private localizeDefaultNames(): void {
