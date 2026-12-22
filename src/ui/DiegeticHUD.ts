@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { i18n } from '../core/I18n';
+import { i18n } from '../i18n';
 
 export interface DiegeticHUDState {
   title: string;
