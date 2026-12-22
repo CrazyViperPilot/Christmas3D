@@ -17,7 +17,7 @@ Ein buntes **WebXR-3D-Weihnachtsspiel** für die **Meta Quest 3** (mit Three.js 
   - Eigene **Spielerinnen-Profile** (Name, Avatar-Symbol & Lieblingsfarbe) – anlegbar direkt auf der Startseite **oder** in VR über die **deutsche 3D-QWERTZ-Tastatur**.
   - Getrennte **Top-Bestenlisten** für **Schneeflocke (8 J.)** und **Nordpol-Profi (10 J.)**, lustige Medaillen nach jeder Runde und ein **„Brille weitergeben!“-Wechselscreen**.
   - **Schwestern-Team-Modus:** Gemeinsam denselben Schlitten bis zum Team-Ziel (25 Geschenke) vollmachen!
-- **Optionaler Wohnzimmer-Modus (Mixed Reality):** Auf der Meta Quest 3 lässt sich per Farb-Passthrough (`immersive-ar`) direkt im echten Wohnzimmer spielen, während es schneit und die Eis-Kobolde aus magischen Schnee-Portalen hüpfen.
+- **Optionaler Wohnzimmer-Modus (Mixed Reality):** Auf der Meta Quest 3 lässt sich per Farb-Passthrough (`immersive-ar`) direkt im echten Wohnzimmer spielen, während es schneit und magische Schnee-Portale leuchten. *(Experimentell: Laufwege und Boss sind noch auf die große Winterlichtung ausgelegt.)*
 - **Prozedurales Weihnachts-Sounddesign & Haptik:** Schlittenglocken, Kobold-Kichern, Kombo-Pling, Boss-Poltern, Sieges-Jingle und Quest-3-Controller-Vibration – ganz ohne externe Audiodateien.
 
 ---
@@ -47,7 +47,7 @@ Ein buntes **WebXR-3D-Weihnachtsspiel** für die **Meta Quest 3** (mit Three.js 
 ## 🚀 Auf der Meta Quest 3 spielen (über GitHub Pages – empfohlen)
 WebXR benötigt im Meta-Quest-Browser eine **HTTPS**-Verbindung. Mit dem enthaltenen Workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) geht das automatisch:
 
-1. In diesem GitHub-Repository unter **Settings → Pages → Build and deployment** als Quelle **GitHub Actions** auswählen.
+1. In diesem GitHub-Repository unter **Settings → Pages → Build and deployment** als Quelle **GitHub Actions** auswählen (nicht „Deploy from a branch“, sonst wird nur unbrauchbarer Quellcode veröffentlicht).
 2. Auf `main` pushen – GitHub baut und veröffentlicht das Spiel automatisch unter:
    `https://<dein-github-name>.github.io/Christmas3D/`
 3. Diesen Link im **Meta Quest Browser** öffnen, als Lesezeichen speichern und auf **„In VR starten (Winterlichtung)“** oder **„Im Wohnzimmer starten (Mixed Reality)“** tippen!
@@ -69,3 +69,11 @@ npm run dev:https
 # TypeScript-Prüfung & Produktions-Build
 npm run build
 ```
+
+---
+
+## 📚 Dokumentation
+
+- [Architektur](docs/ARCHITECTURE.md)
+- [Projektstandards](docs/STANDARDS.md)
+- [Review vom 22.12.2026](docs/reviews/2026-12-22-projekt-review.md) und [Verbesserungsplan](docs/superpowers/plans/2026-12-22-verbesserungen.md)
