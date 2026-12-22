@@ -1,7 +1,6 @@
-import * as THREE from 'three';
 import type { EventBus } from '../../core/EventBus';
 import type { GoblinManager } from '../../gameplay/Goblin';
-import type { GoblinPath, PathSample } from '../../gameplay/goblinPaths';
+import { ParadePath } from './ParadePath';
 
 const PROBABILITY = 0.25;
 const MARCHERS = 5;
@@ -9,23 +8,29 @@ const MARCHERS = 5;
 const EARLIEST = 5;
 const LATEST = 20;
 /** Distance between two marchers, in goblin sizes. */
-const GAP = 1.4;
+const GAP = 1.2;
 
 /** Now and then five goblins march through wave 2 in single file, the last one with a golden gift. */
 export class GoblinParade {
   private readonly goblins: GoblinManager;
   private readonly random: () => number;
+  private readonly onStart: () => void;
 
   private paradedThisRound = false;
   /** Seconds until the next goblin sets off. */
   private countdown = 0;
   private remaining = 0;
-  private path: GoblinPath | null = null;
-  private interval = 0;
+  private path: ParadePath | null = null;
 
-  constructor(deps: { bus: EventBus; goblins: GoblinManager; random: () => number }) {
+  constructor(deps: {
+    bus: EventBus;
+    goblins: GoblinManager;
+    random: () => number;
+    onStart?: () => void;
+  }) {
     this.goblins = deps.goblins;
     this.random = deps.random;
+    this.onStart = deps.onStart ?? (() => undefined);
 
     deps.bus.on('wave:changed', ({ phase }) => {
       this.remaining = 0;
@@ -42,14 +47,14 @@ export class GoblinParade {
     this.countdown -= dt;
     if (this.countdown > 0) return;
 
+    const layout = this.goblins.getLayout();
     if (!this.path) {
-      // Not earlier, because the layout may change until then
-      this.path = this.goblins.createPath('runner');
-      this.interval = secondsToWalk(this.path, GAP);
+      this.path = new ParadePath(layout, this.goblins.getSpeed());
+      this.onStart();
     }
     this.goblins.spawnGoblin('runner', this.remaining === 1, this.path);
     this.remaining--;
-    this.countdown += this.interval;
+    this.countdown += this.path.secondsFor(GAP * layout.goblinScale);
   }
 
   private schedule(): void {
@@ -58,18 +63,4 @@ export class GoblinParade {
     this.countdown = EARLIEST + this.random() * (LATEST - EARLIEST);
     this.path = null;
   }
-}
-
-/** How long a goblin needs from the start of the path until it has gone `sizes` times its own size. */
-function secondsToWalk(path: GoblinPath, sizes: number): number {
-  const start = new THREE.Vector3();
-  const sample: PathSample = { position: new THREE.Vector3(), rotationY: 0, scale: 1 };
-  path.sample(0, sample);
-  start.copy(sample.position);
-  let age = 0;
-  while (path.sample(age, sample)) {
-    if (sample.scale > 0 && sample.position.distanceTo(start) >= sizes * sample.scale) break;
-    age += 0.05;
-  }
-  return age;
 }

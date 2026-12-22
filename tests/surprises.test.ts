@@ -2,14 +2,27 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../src/core/EventBus';
 import { GoblinParade } from '../src/features/surprises/GoblinParade';
+import { ParadePath } from '../src/features/surprises/ParadePath';
 import { ShootingStar } from '../src/features/surprises/ShootingStar';
 import type { Goblin } from '../src/gameplay/Goblin';
 import { ParticleBurstPool } from '../src/gameplay/ParticleBurstPool';
+import { createWinterLayout, type PlayLayout } from '../src/gameplay/PlayLayout';
 import { SnowballLauncher } from '../src/gameplay/SnowballLauncher';
 import type { InputManager } from '../src/input/InputManager';
 import { createRound } from './helpers/round';
 
 const STEP = 0.05;
+
+const portals = [new THREE.Vector3(-1.6, 0, -2.4), new THREE.Vector3(0, 0, -3), new THREE.Vector3(1.6, 0, -2.4)];
+const room: PlayLayout = {
+  ...createWinterLayout(portals),
+  laneHalfWidth: 1.8,
+  laneNearZ: -1.8,
+  laneFarZ: -3,
+  escapeRadius: 3.6,
+  goblinScale: 0.6,
+  portals,
+};
 
 /** Repeats the given numbers, so chance is no longer chance. */
 function dice(...values: number[]): () => number {
@@ -25,7 +38,13 @@ describe('Sternschnuppe', () => {
       registerTarget: (t: never) => round.targets.add(t),
       activateTurbo,
     } as unknown as SnowballLauncher;
-    const star = new ShootingStar({ bus: round.bus, launcher, random });
+    const star = new ShootingStar({
+      bus: round.bus,
+      launcher,
+      goblins: round.goblins,
+      particles: new ParticleBurstPool(new THREE.Scene()),
+      random,
+    });
     const caught = vi.fn();
     round.bus.on('star:caught', caught);
     let time = 0;
@@ -109,11 +128,13 @@ describe('Sternschnuppe', () => {
       pulseLauncherHaptic: () => undefined,
       isLauncherTriggerHeld: () => false,
     } as unknown as InputManager;
-    const launcher = new SnowballLauncher(scene, bus, input, new ParticleBurstPool(scene));
+    const particles = new ParticleBurstPool(scene);
+    const launcher = new SnowballLauncher(scene, bus, input, particles);
+    const { goblins } = createRound();
     launcher.setDifficulty('pro');
     const eyes = new THREE.Vector3(0, 1.4, 0);
     for (const flightTime of [0.6, 2, 3]) {
-      const star = new ShootingStar({ bus, launcher, random: dice(0, side) });
+      const star = new ShootingStar({ bus, launcher, goblins, particles, random: dice(0, side) });
       const caught = vi.fn();
       const off = bus.on('star:caught', caught);
       bus.emit('wave:changed', { phase: 1, label: '' });
@@ -128,6 +149,30 @@ describe('Sternschnuppe', () => {
       off();
       launcher.unregisterTarget(star.aimTarget);
     }
+  });
+
+  it('fliegt im Wohnzimmer zwischen den Wänden und unter der Decke', () => {
+    const sky = createSky(dice(0));
+    sky.goblins.setLayout(room);
+    sky.director.startNewRound();
+    sky.watch(10.5);
+    expect(sky.star.aimTarget.hitRadius).toBeCloseTo(0.72);
+    const box = new THREE.Box3();
+    do {
+      sky.star.group.updateMatrixWorld(true);
+      box.setFromObject(sky.star.group);
+      expect(box.min.x).toBeGreaterThan(-2);
+      expect(box.max.x).toBeLessThan(2);
+      expect(box.min.y).toBeGreaterThan(1.2);
+      expect(box.max.y).toBeLessThan(2.3);
+      expect(box.min.z).toBeGreaterThan(-3);
+      expect(box.max.z).toBeLessThan(-1.5);
+    } while (sky.watch(STEP).length > 0);
+    // Back on the clearing it is large again
+    sky.goblins.setLayout(createWinterLayout([new THREE.Vector3(5, 0, -5)]));
+    sky.watch(47);
+    expect(sky.star.group.visible).toBe(true);
+    expect(sky.star.aimTarget.hitRadius).toBe(1.2);
   });
 
   it('verschwindet, wenn die Runde abbricht', () => {
@@ -177,21 +222,56 @@ describe('Kobold-Parade', () => {
     expect(street.marched.map((g) => g.isGolden)).toEqual([false, false, false, false, true]);
   });
 
-  it('sie laufen hintereinander auf derselben Spur, ohne sich zu berühren', () => {
+  it.each([
+    ['Lichtung', null, 1],
+    ['Wohnzimmer', room, 0.6],
+  ] as const)('%s: laufen hintereinander, ohne sich zu berühren', (_name, layout, size) => {
     const street = createStreet(dice(0.2));
+    if (layout) street.goblins.setLayout(layout);
     street.director.startNewRound();
     street.play(50);
-    let sawAll = false;
+    let together = 0;
     street.play(50, () => {
       const row = street.marched.filter((g) => g.isActive());
-      sawAll ||= row.length === 5;
+      if (row.length === 5) together += STEP;
       for (let i = 1; i < row.length; i++) {
         const gap = row[i].group.position.distanceTo(row[i - 1].group.position);
-        expect(gap).toBeGreaterThan(0.8);
-        expect(gap).toBeLessThan(3);
+        expect(gap).toBeGreaterThan(0.85 * size);
+        expect(gap).toBeLessThan(1.3 * size);
       }
     });
-    expect(sawAll).toBe(true);
+    expect(together).toBeGreaterThan(layout ? 1 : 7);
+  });
+
+  it('auf der Lichtung steht nichts zwischen der Spielerin und den Kobolden', () => {
+    const path = new ParadePath(createWinterLayout([]), 1);
+    const sample = { position: new THREE.Vector3(), rotationY: 0, scale: 1 };
+    for (let age = 0; path.sample(age, sample); age += STEP) {
+      const { x, z } = sample.position;
+      const angle = THREE.MathUtils.radToDeg(Math.atan2(x, -z));
+      // The sleigh begins at 24 degrees to the right, the sign 4.2 m away at 20 to the left.
+      expect(angle).toBeLessThan(21);
+      expect(angle > -15 || Math.hypot(x, z) < 4.2).toBe(true);
+    }
+  });
+
+  it('bleibt im Wohnzimmer auf der freien Fläche und wächst aus dem Portal', () => {
+    const path = new ParadePath(room, 1);
+    const sample = { position: new THREE.Vector3(), rotationY: 0, scale: 1 };
+    path.sample(0, sample);
+    expect(sample.scale).toBeLessThan(0.01);
+    expect(sample.position.distanceTo(portals[0])).toBeLessThan(0.05);
+    let full = 0;
+    for (let age = 0; path.sample(age, sample); age += STEP) {
+      const { x, z } = sample.position;
+      expect(Math.abs(x)).toBeLessThanOrEqual(2);
+      expect(z).toBeGreaterThanOrEqual(-3.4);
+      expect(z).toBeLessThanOrEqual(-0.8);
+      if (sample.scale > 0.59) full += STEP;
+    }
+    expect(full).toBeGreaterThan(4);
+    expect(sample.position.distanceTo(portals[2])).toBeLessThan(0.1);
+    expect(sample.scale).toBeLessThan(0.05);
   });
 
   it('kommt mit 25 % Wahrscheinlichkeit', () => {

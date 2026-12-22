@@ -57,6 +57,7 @@ export class AudioManager {
     bus.on('lasso:throw', () => this.audible()?.lassoThrow());
     bus.on('goblin:hit', ({ isGolden }) => this.audible()?.goblinHit(isGolden));
     bus.on('goblin:escaped', () => this.audible()?.goblinEscaped());
+    bus.on('star:appeared', () => this.audible()?.starAppeared());
     bus.on('star:caught', () => this.audible()?.starCaught());
     bus.on('sticker:unlocked', () => this.audible()?.stickerUnlocked());
     bus.on('combo:changed', ({ combo }) => {
