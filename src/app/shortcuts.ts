@@ -25,15 +25,18 @@ export function connectShortcuts(ctx: GameContext, dom: Dom): void {
 
   const goBack = (): void => {
     if (landingOpen()) screens.enterDesktop();
-    else if (inRound() || stateMachine.state === 'TUTORIAL') screens.openMainMenu();
+    else if (stateMachine.state === 'TUTORIAL') screens.openMainMenu();
     else screens.showLanding();
   };
 
   window.addEventListener('keydown', (e) => {
     // The 3D keyboard marks the keys it has used, including the ESC that closed it.
     if (e.defaultPrevented || engine.isInXR() || screens.keyboard.panel.isVisible()) return;
-    if (e.code === 'Escape') goBack();
+    // During a round ESC belongs to the pause.
+    if (e.code === 'Escape' && !inRound()) goBack();
     else if (e.code === 'KeyM' && !landingOpen()) screens.toggleMute();
+    // For trying things out while developing; children would skip most of the round by accident.
+    else if (!import.meta.env.DEV) return;
     else if (e.code === 'KeyB' && inRound()) screens.skipToBoss();
     else if (e.code === 'KeyT' && inRound()) launcher.activateTurbo(TURBO_SECONDS);
   });
