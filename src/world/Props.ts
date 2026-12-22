@@ -8,6 +8,14 @@ export interface SpawnPoint {
   kind: 'igloo' | 'snowdrift' | 'snowman';
 }
 
+/** The first two stand in front, carry the real lights and hold the fairy lights. */
+export const LANTERN_POSITIONS: readonly THREE.Vector3[] = [
+  new THREE.Vector3(-4.2, 0, -3.4),
+  new THREE.Vector3(4.6, 0, -4.0),
+  new THREE.Vector3(-6.4, 0, -9.2),
+  new THREE.Vector3(6.8, 0, -9.4),
+];
+
 /**
  * Interactive & decorative props ringing the clearing:
  * igloos (future goblin spawns), friendly snowmen (hiding spots),
@@ -123,20 +131,13 @@ export class WorldProps {
   }
 
   private buildLanterns(statics: THREE.Group): void {
-    const positions = [
-      new THREE.Vector3(-4.2, 0, -3.4),
-      new THREE.Vector3(4.6, 0, -4.0),
-      new THREE.Vector3(-6.4, 0, -9.2),
-      new THREE.Vector3(6.8, 0, -9.4),
-    ];
-
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x263140, roughness: 0.4, metalness: 0.6 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffdf8e });
 
-    for (let i = 0; i < positions.length; i++) {
+    for (let i = 0; i < LANTERN_POSITIONS.length; i++) {
       const post = new THREE.Group();
-      post.position.copy(positions[i]);
+      post.position.copy(LANTERN_POSITIONS[i]);
 
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 2.35, 8), woodMat);
       pole.position.y = 1.175;
@@ -158,7 +159,7 @@ export class WorldProps {
       // Keep active point lights low (only front two lanterns) for Quest 3 GPU budget
       if (i < 2) {
         const light = new THREE.PointLight(0xffbe6b, 2.0, 9.5, 1.5);
-        light.position.set(0.34, 1.88, 0).add(positions[i]);
+        light.position.set(0.34, 1.88, 0).add(LANTERN_POSITIONS[i]);
         this.group.add(light);
         this.lanternLights.push(light);
       }
