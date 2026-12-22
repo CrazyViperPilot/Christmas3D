@@ -15,7 +15,7 @@ const FADE_SECONDS = 0.4;
 const HALF_WIDTH = 4;
 const LOW = 2.8;
 const ARCH = 0.8;
-const DISTANCE = 7;
+const DISTANCE = 6.2;
 
 /**
  * Crosses the sky once in wave 1 and once in wave 2. Whoever hits it gets
