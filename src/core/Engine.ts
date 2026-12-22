@@ -8,8 +8,14 @@ export type UpdateGroup = 'always' | 'gameplay';
 
 const DESKTOP_FOV = 70;
 
-/** `declined`: the browser asked for permission and the answer was no. */
+/**
+ * `declined`: the browser refused the session, most likely because the answer to its question was no.
+ * The WebXR specification reports a missing permission and a missing device both as NotSupportedError,
+ * so the two cannot be told apart. NotAllowedError counts as well, in case a browser uses that name.
+ */
 export type XRStartResult = 'started' | 'declined' | 'failed';
+
+const REFUSAL_ERRORS = ['NotSupportedError', 'NotAllowedError'];
 
 export class Engine {
   public readonly canvas: HTMLCanvasElement;
@@ -168,7 +174,7 @@ export class Engine {
         await this.abandonSession(session);
         return 'failed';
       }
-      const declined = error instanceof DOMException && error.name === 'NotAllowedError';
+      const declined = error instanceof DOMException && REFUSAL_ERRORS.includes(error.name);
       return declined ? 'declined' : 'failed';
     }
   }

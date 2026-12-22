@@ -172,7 +172,7 @@ describe('Startseite', () => {
 
 describe('Gescheiterter VR-Start', () => {
   const failure = 'Die Brille antwortet nicht. Versuch es nochmal!';
-  const declined = 'Die Erlaubnis fehlt. Drück nochmal und wähle „Zulassen“!';
+  const declined = 'Klappt nicht? Drück nochmal und wähle „Zulassen“!';
 
   it('steht auf der Startseite, bis es wieder versucht wird', async () => {
     const { ctx, dom } = createTestGame();
@@ -216,7 +216,7 @@ describe('Gescheiterter VR-Start', () => {
     await ctx.screens.startXR('vr');
     expect(dom.xrStatus.textContent).toBe(declined);
     i18n.setLanguage('pl');
-    expect(dom.xrStatus.textContent).toBe('Brakuje zgody. Naciśnij jeszcze raz i wybierz „Zezwól”!');
+    expect(dom.xrStatus.textContent).toBe('Nie działa? Naciśnij jeszcze raz i wybierz „Zezwól”!');
     i18n.setLanguage('de');
 
     ctx.screens.enterDesktop();
@@ -244,11 +244,13 @@ describe('Ergebnis des VR-Starts', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     return ctx.engine.enterVR();
   };
-  const refusal = () => new DOMException('Nein', 'NotAllowedError');
+  /** Browsers report a declined permission as NotSupportedError. */
+  const refusal = (name = 'NotSupportedError') => new DOMException('Nein', name);
 
   it('unterscheidet gestartet, abgelehnt und gescheitert', async () => {
     expect(await start(async () => ({}))).toBe('started');
     expect(await start(() => Promise.reject(refusal()))).toBe('declined');
+    expect(await start(() => Promise.reject(refusal('NotAllowedError')))).toBe('declined');
     expect(await start(() => Promise.reject(new Error('kaputt')))).toBe('failed');
   });
 
