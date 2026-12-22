@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
-import { i18n } from '../core/I18n';
+import { i18n } from '../i18n';
 import { StateMachine } from '../core/StateMachine';
+import type { RoundResult } from '../core/types';
 import { GiftManager } from './Gift';
 import { GoblinKind, GoblinManager } from './Goblin';
 import { ParticleBurstPool } from './ParticleBurstPool';
-import { RoundResult, ScoreManager } from './ScoreManager';
+import { ScoreManager } from './ScoreManager';
 import { SnowmanBoss } from './SnowmanBoss';
 import { StarLasso } from './StarLasso';
 import { Sleigh } from '../world/Sleigh';
@@ -72,9 +73,6 @@ export class WaveDirector {
     this.sleigh = deps.sleigh;
     this.score = deps.score;
     this.particles = deps.particles;
-
-    // Disable GoblinManager's demo auto-spawner; WaveDirector takes full control
-    this.goblins.setAutoSpawning(false);
 
     this.bus.on('boss:defeated', () => {
       if (!this.running) return;

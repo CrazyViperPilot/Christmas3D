@@ -29,10 +29,8 @@ export async function advance(page: Page, seconds: number): Promise<void> {
   await page.evaluate((total) => {
     const { engine } = window.__game!;
     engine.renderer.setAnimationLoop(null);
-    engine.manualElapsed ??= 1000;
     for (let i = 1; i <= Math.round(total / 0.05); i++) {
-      engine.manualElapsed += 0.05;
-      for (const update of engine.updatables) update(0.05, engine.manualElapsed);
+      engine.step(0.05);
       if (i % 20 === 0) engine.renderer.render(engine.scene, engine.camera);
     }
   }, seconds);

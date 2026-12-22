@@ -1,21 +1,10 @@
 import type { DifficultyId } from '../core/Config';
-import { i18n } from '../core/I18n';
+import { AWARD_IDS, type AwardId, type PlayerProfile } from '../core/types';
+import { i18n } from '../i18n';
+
+export type { PlayerProfile } from '../core/types';
 
 export type GameMode = 'solo' | 'team';
-
-export interface PlayerProfile {
-  id: string;
-  name: string;
-  color: string;
-  icon: string;
-  preferredDifficulty: DifficultyId;
-  /** Hand that holds the launcher. */
-  handedness: 'right' | 'left';
-  bestScoreSnowflake: number;
-  bestScorePro: number;
-  totalGiftsSaved: number;
-  roundsPlayed: number;
-}
 
 export interface HighscoreEntry {
   id: string;
@@ -26,7 +15,8 @@ export interface HighscoreEntry {
   score: number;
   giftsSaved: number;
   difficulty: DifficultyId;
-  awardTitle: string;
+  /** Missing in older saves, which stored the translated title instead. */
+  awardId?: AwardId;
   dateIso: string;
 }
 
@@ -144,7 +134,7 @@ function normalizeHighscores(list: unknown[]): HighscoreEntry[] {
       score: asCount(h.score),
       giftsSaved: asCount(h.giftsSaved),
       difficulty: asDifficulty(h.difficulty),
-      awardTitle: asText(h.awardTitle, ''),
+      awardId: AWARD_IDS.find((id) => id === h.awardId),
       dateIso: asText(h.dateIso, ''),
     }))
     .sort((a, b) => b.score - a.score);

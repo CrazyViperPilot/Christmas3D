@@ -1,26 +1,8 @@
 import { DIFFICULTIES, DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
-import { i18n } from '../core/I18n';
+import type { AwardId, RoundResult } from '../core/types';
 
-export interface AwardBadge {
-  id: string;
-  title: string;
-  description: string;
-}
-
-export interface RoundResult {
-  score: number;
-  difficulty: DifficultyId;
-  goblinsHit: number;
-  giftsSaved: number;
-  goldenGiftsSaved: number;
-  megaGiftSaved: boolean;
-  bossDefeated: boolean;
-  shotsFired: number;
-  accuracyPercent: number;
-  maxCombo: number;
-  award: AwardBadge;
-}
+export type { RoundResult } from '../core/types';
 
 const COMBO_WINDOW_SEC = 5.5;
 
@@ -143,7 +125,7 @@ export class ScoreManager {
       shotsFired: this.shotsFired,
       accuracyPercent,
       maxCombo: this.maxCombo,
-      award: this.pickFunAward(accuracyPercent),
+      awardId: this.pickFunAward(accuracyPercent),
     };
   }
 
@@ -160,54 +142,13 @@ export class ScoreManager {
     this.score += Math.round(basePoints * mul * comboMul);
   }
 
-  private pickFunAward(accuracyPercent: number): AwardBadge {
-    const t = i18n.t;
-    if (this.bossDefeated && this.megaGiftSaved) {
-      return {
-        id: 'boss-champion',
-        title: t.awardBossChampTitle,
-        description: t.awardBossChampDesc,
-      };
-    }
-    if (this.bossDefeated) {
-      return {
-        id: 'boss-slayer',
-        title: t.awardBossSlayerTitle,
-        description: t.awardBossSlayerDesc,
-      };
-    }
-    if (this.goldenGiftsSaved >= 2) {
-      return {
-        id: 'gold-finder',
-        title: t.awardGoldFinderTitle,
-        description: t.awardGoldFinderDesc,
-      };
-    }
-    if (this.maxCombo >= 6) {
-      return {
-        id: 'combo-star',
-        title: t.awardComboStarTitle,
-        description: t.awardComboStarDesc(this.maxCombo),
-      };
-    }
-    if (this.giftsSaved >= 8) {
-      return {
-        id: 'lasso-queen',
-        title: t.awardLassoQueenTitle,
-        description: t.awardLassoQueenDesc,
-      };
-    }
-    if (accuracyPercent >= 65 && this.goblinsHit >= 4) {
-      return {
-        id: 'snowball-ace',
-        title: t.awardSnowballAceTitle,
-        description: t.awardSnowballAceDesc,
-      };
-    }
-    return {
-      id: 'christmas-rescuer',
-      title: t.awardRescuerTitle,
-      description: t.awardRescuerDesc,
-    };
+  private pickFunAward(accuracyPercent: number): AwardId {
+    if (this.bossDefeated && this.megaGiftSaved) return 'boss-champion';
+    if (this.bossDefeated) return 'boss-slayer';
+    if (this.goldenGiftsSaved >= 2) return 'gold-finder';
+    if (this.maxCombo >= 6) return 'combo-star';
+    if (this.giftsSaved >= 8) return 'lasso-queen';
+    if (accuracyPercent >= 65 && this.goblinsHit >= 4) return 'snowball-ace';
+    return 'christmas-rescuer';
   }
 }

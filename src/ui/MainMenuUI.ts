@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { i18n } from '../core/I18n';
-import type { Handedness } from '../input/XRControllers';
+import { i18n } from '../i18n';
 import { GameMode, ProfileStore } from '../persistence/ProfileStore';
 import { ProfileSection, ProfileSectionActions } from './ProfileSection';
 import { drawRoundedRect, VRPanel } from './VRPanel';
@@ -8,9 +7,14 @@ import { drawRoundedRect, VRPanel } from './VRPanel';
 export interface MainMenuActions extends ProfileSectionActions {
   onStartRound: () => void;
   onModeChanged: (mode: GameMode) => void;
-  onToggleHandedness: () => Handedness;
+  onToggleHandedness: () => void;
   onToggleMute: () => boolean;
   onResetTeamSleigh: () => void;
+}
+
+export interface SideButton {
+  label: () => string;
+  onClick: () => void;
 }
 
 /**
@@ -27,7 +31,7 @@ export class MainMenuUI {
   private readonly store: ProfileStore;
   private readonly actions: MainMenuActions;
   private readonly profiles: ProfileSection;
-  private handedness: Handedness = 'right';
+  private readonly sideButtons: { left?: SideButton; right?: SideButton } = {};
   private muted = false;
 
   constructor(store: ProfileStore, actions: MainMenuActions) {
@@ -48,13 +52,14 @@ export class MainMenuUI {
     i18n.onChange(() => this.panel.redraw());
   }
 
-  public setHandedness(handedness: Handedness): void {
-    this.handedness = handedness;
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
     this.panel.redraw();
   }
 
-  public setMuted(muted: boolean): void {
-    this.muted = muted;
+  /** Puts a button next to the start button. The label is asked for again on every redraw. */
+  public setSideButton(slot: 'left' | 'right', button: SideButton): void {
+    this.sideButtons[slot] = button;
     this.panel.redraw();
   }
 
@@ -197,9 +202,9 @@ export class MainMenuUI {
       row2Y,
       148,
       58,
-      this.handedness === 'right' ? t.menuHandRight : t.menuHandLeft,
+      active.handedness === 'right' ? t.menuHandRight : t.menuHandLeft,
       () => {
-        this.handedness = this.actions.onToggleHandedness();
+        this.actions.onToggleHandedness();
         this.panel.redraw();
       },
       {
@@ -309,11 +314,13 @@ export class MainMenuUI {
     }
 
     // --- BOTTOM HERO START BUTTON ---
+    const { left, right } = this.sideButtons;
+    const hasSides = left !== undefined || right !== undefined;
     this.panel.addButton(
       'btn-start-round',
-      210,
+      hasSides ? 278 : 210,
       676,
-      900,
+      hasSides ? 764 : 900,
       98,
       t.menuStartButton(active.icon, active.name),
       () => this.actions.onStartRound(),
@@ -325,5 +332,17 @@ export class MainMenuUI {
         radius: 22,
       }
     );
+    if (left) this.renderSideButton('btn-side-left', 58, left);
+    if (right) this.renderSideButton('btn-side-right', 1062, right);
+  }
+
+  private renderSideButton(id: string, x: number, button: SideButton): void {
+    this.panel.addButton(id, x, 676, 200, 98, button.label(), button.onClick, {
+      bg: 'rgba(110, 243, 214, 0.2)',
+      hoverBg: 'rgba(110, 243, 214, 0.45)',
+      border: '#6ef3d6',
+      font: '800 26px system-ui, sans-serif',
+      radius: 22,
+    });
   }
 }

@@ -149,12 +149,6 @@ export class InputManager {
     return this.handedness;
   }
 
-  public toggleHandedness(): Handedness {
-    const next: Handedness = this.handedness === 'right' ? 'left' : 'right';
-    this.setHandedness(next);
-    return next;
-  }
-
   public setHandedness(handedness: Handedness): void {
     this.handedness = handedness;
     this.xr.setHandedness(handedness);

@@ -1,5 +1,5 @@
 import type { DifficultyId } from '../core/Config';
-import { i18n } from '../core/I18n';
+import { i18n } from '../i18n';
 import { MAX_PROFILES, PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import type { VRPanel } from './VRPanel';
 

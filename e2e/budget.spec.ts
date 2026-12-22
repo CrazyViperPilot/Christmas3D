@@ -38,19 +38,17 @@ function countStartGeometries(): number {
 /** Plays one round in fast-forward: every simulated second one drawn frame, one goblin hit, one gift saved. */
 function playRound(): RoundUsage {
   const { engine, waveDirector, goblins, snowmanBoss, starLasso } = window.__game!;
-  const { renderer, scene, camera, updatables } = engine;
+  const { renderer, scene, camera } = engine;
   const usage: RoundUsage = { geometries: 0, drawCalls: 0, giftsSaved: 0, goblinsHit: 0 };
   renderer.setAnimationLoop(null);
   // By default three.js resets the counter after the shadow pass, which would hide those calls.
   renderer.info.autoReset = false;
-  engine.manualElapsed ??= 1000;
   window.__game!.startRound();
 
   const goblinsHitBefore = goblins.getTotalGoblinsHit();
   while (waveDirector.isRunning()) {
     for (let i = 0; i < 20; i++) {
-      engine.manualElapsed += 0.05;
-      for (const update of updatables) update(0.05, engine.manualElapsed);
+      engine.step(0.05);
     }
     renderer.info.reset();
     renderer.render(scene, camera);

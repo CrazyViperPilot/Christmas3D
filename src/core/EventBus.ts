@@ -1,3 +1,5 @@
+import type { PlayerProfile, RoundResult } from './types';
+
 export type GameEventMap = {
   'xr:session-start': { mode: 'vr' | 'ar' };
   'xr:session-end': void;
@@ -19,6 +21,8 @@ export type GameEventMap = {
   'boss:hit': { hpRemaining: number; maxHp: number; stage: number; stagePopped: boolean };
   'boss:defeated': { bonusPoints: number };
   'round:finished': { score: number; giftsSaved: number; bossDefeated: boolean };
+  /** After the result was stored, so `player` already contains this round. */
+  'round:recorded': { player: PlayerProfile; result: RoundResult; teamGoalReachedNow: boolean };
 };
 
 type Listener<T> = (payload: T) => void;
