@@ -88,7 +88,7 @@ export function createRoomLayout(): PlayLayout {
     sleighScale: 0.45,
     // In front of the child, but not at its feet, below the sleigh or in the snow of a portal
     giftArea: { minX: -1.05, maxX: 0.5, minZ: -1.55, maxZ: -0.95 },
-    // Below the ceiling and behind the result panel, so sparks neither hide it nor reach the eyes
+    // Below the ceiling, behind and above the result panel: only a few sparks fly in front of it, none up to the eyes
     fireworks: {
       min: new THREE.Vector3(-0.9, 2.1, -2.6),
       max: new THREE.Vector3(0.9, 2.45, -2.3),
