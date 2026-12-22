@@ -7,7 +7,7 @@ const CARGO_START_CAPACITY = 96;
 
 /**
  * Santa's festive sleigh positioned next to the player.
- * Provides a visible gift cargo bay and drop-zone helpers for Paket 4+.
+ * Provides a visible gift cargo bay and drop-zone helpers.
  */
 export class Sleigh {
   public readonly group: THREE.Group;

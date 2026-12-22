@@ -1,7 +1,7 @@
 import type { Engine } from '../core/Engine';
 import type { EventBus } from '../core/EventBus';
 import { i18n, type Language } from '../i18n';
-import type { ProfileStore } from '../persistence/ProfileStore';
+import { MAX_PROFILES, type ProfileStore } from '../persistence/ProfileStore';
 import type { Dom } from './dom';
 
 export interface LandingActions {
@@ -20,6 +20,7 @@ export class Landing {
   private readonly actions: LandingActions;
   private vrSupported = false;
   private arSupported = false;
+  private xrStartFailed = false;
 
   constructor(dom: Dom, store: ProfileStore, bus: EventBus, actions: LandingActions) {
     this.dom = dom;
@@ -65,6 +66,14 @@ export class Landing {
     this.refresh();
   }
 
+  /** Tells the child that the headset did not start; false takes the message away again. */
+  public setXRStartFailed(failed: boolean): void {
+    this.xrStartFailed = failed;
+    this.refresh();
+    // With many profiles or a low screen the message would be below the visible part.
+    if (failed) this.dom.xrStatus.scrollIntoView({ block: 'center' });
+  }
+
   public refresh(): void {
     const { dom } = this;
     const { t, language } = i18n;
@@ -77,7 +86,10 @@ export class Landing {
     dom.landingTitle.textContent = t.appTitle;
     dom.landingSubtitle.textContent = t.appSubtitle;
     dom.landingDesc.textContent = t.landingDescription;
-    dom.prepNameInput.placeholder = t.nameInputPlaceholder;
+    const full = this.store.getProfiles().length >= MAX_PROFILES;
+    dom.prepNameInput.disabled = full;
+    dom.prepNameInput.placeholder = full ? t.allPlacesTaken : t.nameInputPlaceholder;
+    dom.btnPrepAdd.disabled = full;
     dom.btnPrepAdd.textContent = t.btnAddPlayer;
     this.renderProfiles();
 
@@ -87,8 +99,12 @@ export class Landing {
     dom.btnAR.disabled = !arSupported;
     dom.btnAR.textContent = arSupported ? t.btnARReady : t.btnARUnavailable;
     dom.btnHudVR.classList.toggle('hidden', !vrSupported);
-    dom.btnDesktop.textContent = t.btnDesktopMenu;
-    dom.xrStatus.textContent = vrSupported || arSupported ? t.xrStatusReady : t.xrStatusDesktop;
+    const hasHeadset = vrSupported || arSupported;
+    // Named differently next to the VR buttons, so that nobody with a headset ends up here by mistake.
+    dom.btnDesktop.textContent = hasHeadset ? t.btnDesktopNoHeadset : t.btnDesktopMenu;
+    const status = hasHeadset ? t.xrStatusReady : t.xrStatusDesktop;
+    dom.xrStatus.textContent = this.xrStartFailed ? t.xrStartFailed : status;
+    dom.xrStatus.classList.toggle('status-warning', this.xrStartFailed);
   }
 
   private chooseLanguage(language: Language): void {

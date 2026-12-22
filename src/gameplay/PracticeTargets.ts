@@ -17,7 +17,7 @@ interface TargetEntity {
 }
 
 /**
- * Festive North Pole practice bullseye targets for Paket 2 testing
+ * Festive North Pole practice bullseye targets
  * (both stationary and gently gliding targets, plus a 3D hit counter sign).
  */
 export class PracticeTargets {
