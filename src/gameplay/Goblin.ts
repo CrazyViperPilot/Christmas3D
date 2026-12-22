@@ -15,6 +15,10 @@ type GoblinHitCallback = (goblin: Goblin, giftWorldPos: THREE.Vector3, hitPoint:
 
 /** Faster than this (m/s), a peeker is running and no longer just teasing. */
 const PEEKER_RUN_SPEED = 2;
+/** Small goblins get a more generous target than their size, so they stay easy to hit. */
+const MIN_HIT_SCALE = 0.75;
+/** Below this size a goblin is still inside its portal. */
+const MIN_TARGET_SCALE = 0.1;
 /** Sideways speed (m/s) from which a peeker leans into its move. */
 const PEEKER_LEAN_SPEED = 1;
 
@@ -80,8 +84,8 @@ export class Goblin {
 
     this.aimTarget = {
       id: this.id,
-      hitRadius: cfg.kind === 'sledder' ? 0.68 : 0.62,
-      isActive: () => this.state === 'active',
+      hitRadius: (cfg.kind === 'sledder' ? 0.68 : 0.62) * Math.max(MIN_HIT_SCALE, cfg.layout.goblinScale),
+      isActive: () => this.state === 'active' && this.group.scale.x > MIN_TARGET_SCALE,
       getWorldCenter: (target: THREE.Vector3) => {
         target.set(0, 0.85, 0);
         return this.group.localToWorld(target);
@@ -152,7 +156,7 @@ export class Goblin {
   private updateTumbling(dt: number, particles: ParticleBurstPool): boolean {
     this.tumbleTimer += dt;
     this.tumbleVelocity.y -= 13 * dt;
-    this.group.position.addScaledVector(this.tumbleVelocity, dt);
+    this.group.position.addScaledVector(this.tumbleVelocity, dt * this.group.scale.x);
 
     // Comical somersault spin + playful shrink into a snow poof
     this.bodyPivot.rotation.x += dt * 11.5;

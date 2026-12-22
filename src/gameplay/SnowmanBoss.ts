@@ -4,9 +4,17 @@ import { EventBus } from '../core/EventBus';
 import { buildGiftMesh, GiftManager, pickGiftPalette } from './Gift';
 import { disposeOwned, mergeParts, sharedGeometry, sharedMaterial, type MeshPart } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
+import { createWinterLayout, type PlayLayout } from './PlayLayout';
 import { AimTarget, SnowballLauncher } from './SnowballLauncher';
 
 const HP_BAR_WIDTH = 2.08;
+/** Aiming sphere, starting depth and hop width at full size, in meters. */
+const HIT_RADIUS = 1.35;
+const HIDDEN_DEPTH = 4.5;
+const HOP_WIDTH = 2.45;
+/** On the snow the lowest ball is sunk in this far; a real floor does not give way. */
+const SNOW_SINK = 0.16;
+const ROOM_POPUP_FORWARD = 0.5;
 const COAL = 0x1d2330;
 const GOLD = 0xffd166;
 const HAT = 0x7b2cbf;
@@ -15,6 +23,8 @@ interface FlyingPart {
   obj: THREE.Object3D;
   velocity: THREE.Vector3;
   spin: THREE.Vector3;
+  /** Size of the boss it came from. */
+  scale: number;
   age: number;
 }
 
@@ -44,6 +54,7 @@ export class SnowmanBoss {
 
   private readonly flyingParts: FlyingPart[] = [];
 
+  private layout: PlayLayout = createWinterLayout([]);
   private active = false;
   private defeated = false;
   private difficulty: DifficultyId = 'snowflake';
@@ -70,7 +81,6 @@ export class SnowmanBoss {
 
     this.group = new THREE.Group();
     this.group.name = 'SnowmanBoss';
-    this.group.position.set(0, -4.5, -8.8);
     this.group.visible = false;
 
     this.rootPivot = new THREE.Group();
@@ -103,7 +113,7 @@ export class SnowmanBoss {
 
     this.aimTarget = {
       id: 'snowman-boss',
-      hitRadius: 1.35,
+      hitRadius: HIT_RADIUS,
       isActive: () => this.active && !this.defeated && this.riseProgress > 0.5,
       getWorldCenter: (target: THREE.Vector3) => {
         const yCenter = this.stage === 3 ? 2.5 : this.stage === 2 ? 1.85 : 1.05;
@@ -114,6 +124,23 @@ export class SnowmanBoss {
         this.handleHit(hitPoint);
       },
     };
+    this.setLayout(this.layout);
+  }
+
+  /** Where the boss appears and how big it is; with portals it stands on a real floor. */
+  public setLayout(layout: PlayLayout): void {
+    this.layout = layout;
+    this.aimTarget.hitRadius = HIT_RADIUS * layout.bossScale;
+    this.group.position.copy(layout.bossPosition);
+    this.moveOutOfHiding(this.riseProgress);
+  }
+
+  /** Where texts about the boss pop up: around its chest; in a room in front of it, so the sign hides nothing. */
+  public getPopupPosition(target: THREE.Vector3): THREE.Vector3 {
+    target.copy(this.group.position);
+    target.y += 2.5 * this.layout.bossScale;
+    if (this.layout.portals.length > 0) target.z += ROOM_POPUP_FORWARD;
+    return target;
   }
 
   public isActive(): boolean {
@@ -145,11 +172,12 @@ export class SnowmanBoss {
     this.hpBarGroup.visible = true;
     this.updateHpBar();
 
-    this.group.position.set(0, -4.5, -8.8);
+    this.group.position.copy(this.layout.bossPosition);
+    this.moveOutOfHiding(0);
     this.group.visible = true;
 
     this.launcher.registerTarget(this.aimTarget);
-    this.particles.burst(new THREE.Vector3(0, 0.5, -8.8), 'snow', 24);
+    this.particles.burst(this.layout.bossPosition.clone().setY(0.5), 'snow', 24);
     this.bus.emit('boss:spawned');
   }
 
@@ -170,13 +198,14 @@ export class SnowmanBoss {
     // Dramatic emergence out of the snow
     if (this.riseProgress < 1) {
       this.riseProgress = Math.min(1, this.riseProgress + dt * 0.9);
-      const eased = 1 - Math.pow(1 - this.riseProgress, 3);
-      this.group.position.y = THREE.MathUtils.lerp(-4.5, 0, eased);
+      this.moveOutOfHiding(this.riseProgress);
     } else {
       // Playful side-to-side hop across the center clearing
       const moveSpeed = this.difficulty === 'pro' ? 1.05 : 0.72;
-      this.group.position.x = Math.sin(this.bossTime * moveSpeed) * 2.45;
-      this.group.position.y = Math.abs(Math.sin(this.bossTime * moveSpeed * 2.8)) * 0.24;
+      const { bossPosition, bossScale } = this.layout;
+      const hop = Math.abs(Math.sin(this.bossTime * moveSpeed * 2.8)) * 0.24;
+      this.group.position.x = bossPosition.x + Math.sin(this.bossTime * moveSpeed) * HOP_WIDTH * bossScale;
+      this.group.position.y = this.standingHeight() + hop * bossScale;
       this.group.rotation.y = Math.atan2(-this.group.position.x, -this.group.position.z);
     }
 
@@ -204,6 +233,21 @@ export class SnowmanBoss {
       this.rootPivot.scale.set(1, 1, 1);
       this.rootPivot.rotation.z = Math.sin(elapsed * 2.2) * 0.04;
     }
+  }
+
+  /** Rises out of the snow, or grows out of a portal where a real floor is in the way. */
+  private moveOutOfHiding(progress: number): void {
+    const { bossScale, portals } = this.layout;
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const throughPortal = portals.length > 0;
+    this.group.scale.setScalar(bossScale * (throughPortal ? Math.max(0.01, eased) : 1));
+    this.group.position.y = throughPortal
+      ? this.standingHeight()
+      : THREE.MathUtils.lerp(-HIDDEN_DEPTH * bossScale, 0, eased);
+  }
+
+  private standingHeight(): number {
+    return this.layout.portals.length > 0 ? SNOW_SINK * this.group.scale.x : 0;
   }
 
   private handleHit(hitPoint: THREE.Vector3): void {
@@ -263,7 +307,7 @@ export class SnowmanBoss {
 
     // Massive rainbow-gold celebration burst!
     this.particles.burst(giftWorldPos, 'turbo', 34);
-    this.particles.burst(this.group.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 'gold', 28);
+    this.particles.burst(this.group.position.clone().add(new THREE.Vector3(0, 1.4 * this.layout.bossScale, 0)), 'gold', 28);
 
     // Release the glowing Mega-Gift straight into the clearing for the Star Lasso!
     this.gifts.spawnDroppedGift('mega', pickGiftPalette('mega'), giftWorldPos);
@@ -282,14 +326,17 @@ export class SnowmanBoss {
     const clone = sourceGroup.clone(true);
     clone.position.copy(worldPos);
     clone.quaternion.copy(worldQuat);
+    const scale = this.group.scale.x;
+    clone.scale.setScalar(scale);
     this.scene.add(clone);
 
-    this.particles.burst(worldPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 'turbo', 22);
+    this.particles.burst(worldPos.clone().add(new THREE.Vector3(0, 1.2 * scale, 0)), 'turbo', 22);
 
     this.flyingParts.push({
       obj: clone,
       velocity: new THREE.Vector3((Math.random() - 0.5) * 5.2, 7.2, -2.5),
       spin: new THREE.Vector3(4.5, 5.2, 3.8),
+      scale,
       age: 0,
     });
   }
@@ -299,13 +346,13 @@ export class SnowmanBoss {
       const part = this.flyingParts[i];
       part.age += dt;
       part.velocity.y -= 12 * dt;
-      part.obj.position.addScaledVector(part.velocity, dt);
+      part.obj.position.addScaledVector(part.velocity, dt * part.scale);
       part.obj.rotation.x += part.spin.x * dt;
       part.obj.rotation.y += part.spin.y * dt;
       part.obj.rotation.z += part.spin.z * dt;
 
       const t = Math.max(0.01, 1 - part.age / 1.15);
-      part.obj.scale.setScalar(t);
+      part.obj.scale.setScalar(t * part.scale);
 
       if (part.age >= 1.15) {
         this.particles.burst(part.obj.position, 'snow', 14);

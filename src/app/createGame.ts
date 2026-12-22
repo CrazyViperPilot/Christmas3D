@@ -6,6 +6,7 @@ import { features } from '../features';
 import { GiftManager } from '../gameplay/Gift';
 import { GoblinManager } from '../gameplay/Goblin';
 import { ParticleBurstPool } from '../gameplay/ParticleBurstPool';
+import { createRoomLayout, createWinterLayout } from '../gameplay/PlayLayout';
 import { ScoreManager } from '../gameplay/ScoreManager';
 import { ScorePopupPool } from '../gameplay/ScorePopupPool';
 import { SnowballLauncher } from '../gameplay/SnowballLauncher';
@@ -44,6 +45,7 @@ export function createGame(dom: Dom): GameContext {
   const screens: ScreenFlow = new ScreenFlow(systems, hud, landing);
   const ctx: GameContext = { ...systems, hud, screens, menu: screens.menu };
 
+  connectLayouts(ctx);
   connectUpdates(ctx);
   connectFeedback(ctx);
   connectShortcuts(ctx, dom);
@@ -110,6 +112,17 @@ function createSystems(canvas: HTMLCanvasElement): GameSystems {
     particles,
     popups,
   };
+}
+
+/** Everything with a place or size of its own follows the living-room mode. */
+function connectLayouts(ctx: GameContext): void {
+  const { goblins, gifts, boss, sleigh, waves, particles, popups } = ctx;
+  ctx.passthrough.setLayoutTargets({
+    winter: createWinterLayout(ctx.props.hidingSpots),
+    room: createRoomLayout(),
+    targets: [goblins, gifts, boss, sleigh, waves, particles, popups],
+    sign: ctx.hud.getSignGroup(),
+  });
 }
 
 /** What moves on during a pause is in the `always` group: view, winter world and panels. */

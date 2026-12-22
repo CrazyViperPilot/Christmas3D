@@ -180,6 +180,12 @@ describe('eigene Teile an weggesprengten Boss-Stücken', () => {
   });
 });
 
+it('der leere Schlitten kennt schon Farben, damit das erste Geschenk keinen Shader nachlädt', () => {
+  const cargo = meshesOf(new Sleigh().group).filter((m) => m instanceof THREE.InstancedMesh);
+  expect(cargo.length).toBe(2);
+  for (const mesh of cargo) expect((mesh as THREE.InstancedMesh).instanceColor).not.toBeNull();
+});
+
 it('der Schlitten braucht für 60 Geschenke nicht mehr Teile als für eines', () => {
   const sleigh = new Sleigh();
   sleigh.addSavedGiftVisual(0xff4d6d, 0xffd166);
