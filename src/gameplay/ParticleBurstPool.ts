@@ -131,7 +131,7 @@ export class ParticleBurstPool {
     this.opacity.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('instanceOpacity', this.opacity);
 
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true });
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
     material.onBeforeCompile = fadePerInstance;
 
     const mesh = new THREE.InstancedMesh(geometry, material, MAX_PARTICLES);
@@ -142,6 +142,8 @@ export class ParticleBurstPool {
     mesh.count = 0;
     // Sparks fly all over the place; the mesh's bounds would cut them off at the view edge.
     mesh.frustumCulled = false;
+    // Drawn after halos and glitter, without writing depth, so sparks cut no holes into them.
+    mesh.renderOrder = 1;
     return mesh;
   }
 }
