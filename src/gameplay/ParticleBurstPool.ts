@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ObjectPool } from '../core/ObjectPool';
+import type { PlayLayout } from './PlayLayout';
 
 interface ParticleItem {
   position: THREE.Vector3;
@@ -36,6 +37,8 @@ export class ParticleBurstPool {
   private readonly tmpQuaternion = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3();
   private stepSeconds = 0;
+  /** Size of the sparks and of their flight. */
+  private scale = 1;
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<ParticleItem>(
@@ -59,7 +62,13 @@ export class ParticleBurstPool {
     scene.add(this.mesh);
   }
 
-  public burst(position: THREE.Vector3, preset: BurstPreset = 'snow', count = 12): void {
+  /** Close to the player, bursts are smaller, just like the goblins. */
+  public setLayout(layout: PlayLayout): void {
+    this.scale = layout.goblinScale;
+  }
+
+  /** `strength` is a share of the usual spark speed: below 1, the burst stays closer together. */
+  public burst(position: THREE.Vector3, preset: BurstPreset = 'snow', count = 12, strength = 1): void {
     const palette = PRESET_COLORS[preset];
     for (let i = 0; i < count; i++) {
       const p = this.pool.acquire();
@@ -69,7 +78,7 @@ export class ParticleBurstPool {
 
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(0.15 + Math.random() * 0.85);
-      const speed = 1.6 + Math.random() * 3.4;
+      const speed = (1.6 + Math.random() * 3.4) * strength;
 
       p.velocity.set(
         Math.sin(phi) * Math.cos(theta) * speed,
@@ -101,7 +110,7 @@ export class ParticleBurstPool {
     }
 
     p.velocity.y -= 6.5 * dt;
-    p.position.addScaledVector(p.velocity, dt);
+    p.position.addScaledVector(p.velocity, dt * this.scale);
     p.rotation.x += dt * 5;
     p.rotation.y += dt * 6;
   };
@@ -118,7 +127,7 @@ export class ParticleBurstPool {
   private readonly writeInstance = (p: ParticleItem): void => {
     const index = this.mesh.count++;
     const t = 1 - p.age / p.lifetime;
-    this.tmpScale.setScalar(Math.max(0.01, p.baseScale * t));
+    this.tmpScale.setScalar(Math.max(0.01, p.baseScale * t * this.scale));
     this.tmpQuaternion.setFromEuler(p.rotation);
     this.tmpMatrix.compose(p.position, this.tmpQuaternion, this.tmpScale);
     this.mesh.setMatrixAt(index, this.tmpMatrix);

@@ -3,7 +3,7 @@ import { createTestGame } from './helpers/game';
 import * as THREE from 'three';
 import { connectTutorial } from '../src/features/tutorial';
 import { practicePlaces } from '../src/features/tutorial/practicePlaces';
-import { createWinterLayout } from '../src/gameplay/PlayLayout';
+import { createRoomLayout, createWinterLayout } from '../src/gameplay/PlayLayout';
 import { i18n } from '../src/i18n';
 
 afterEach(() => i18n.setLanguage('de'));
@@ -385,19 +385,8 @@ describe('Kobold-Schule: Schild', () => {
 describe('Kobold-Schule: Plätze', () => {
   it.each([
     ['Winterlichtung', createWinterLayout([])],
-    [
-      'Wohnzimmer',
-      {
-        ...createWinterLayout([]),
-        laneHalfWidth: 1.8,
-        laneNearZ: -1.8,
-        laneFarZ: -3,
-        goblinScale: 0.6,
-        sleighPosition: new THREE.Vector3(1.3, 0, -1.2),
-        sleighScale: 0.45,
-      },
-    ],
-  ])('liegen auf der %s vor der Spielerin und frei nebeneinander', (_name, layout) => {
+    ['Wohnzimmer', createRoomLayout()],
+  ])('%s: vor der Spielerin und frei nebeneinander', (_name, layout) => {
     const { target, gift, sign, targetScale } = practicePlaces(layout);
     expect(target.z).toBeGreaterThanOrEqual(layout.laneFarZ);
     expect(gift.z).toBeLessThan(-0.9);
@@ -407,5 +396,31 @@ describe('Kobold-Schule: Plätze', () => {
     const targetEdge = (0.48 * targetScale) / -target.z;
     expect(signEdge).toBeLessThan(direction(target) - targetEdge);
     expect(gift.distanceTo(layout.sleighPosition)).toBeGreaterThan(1);
+  });
+
+  it('passen im Wohnzimmer in den Raum', () => {
+    const { target, gift, sign } = practicePlaces(createRoomLayout());
+    for (const place of [target, gift, sign]) {
+      expect(Math.hypot(place.x, place.z)).toBeLessThan(2.5);
+    }
+  });
+
+  it('gelten auch im Spiel: im Wohnzimmer klappt die ganze Schule', () => {
+    const s = openSchool();
+    s.ctx.passthrough.setEnabled(true);
+    s.ctx.screens.startRound();
+    expect(-s.target().getWorldCenter(new THREE.Vector3()).z).toBeLessThan(2.5);
+    s.hit();
+    const { minX, maxX, minZ, maxZ } = createRoomLayout().giftArea!;
+    const { x, z } = s.gift().group.position;
+    expect(x).toBeGreaterThan(minX - 0.1);
+    expect(x).toBeLessThan(maxX + 0.1);
+    expect(z).toBeGreaterThan(minZ - 0.1);
+    expect(z).toBeLessThan(maxZ + 0.1);
+    expect(s.gift().group.scale.x).toBe(createRoomLayout().goblinScale);
+    s.miss();
+    expect(s.gift().isCollectible()).toBe(true);
+    s.save();
+    expect(s.flow.step).toBe('done');
   });
 });

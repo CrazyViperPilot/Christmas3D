@@ -1,5 +1,7 @@
 import { DifficultyId } from '../core/Config';
 import type { RoundResult } from '../core/types';
+import { i18n } from '../i18n';
+import { localizeDefaultName } from './defaultNames';
 import {
   defaultPlayerName,
   GameMode,
@@ -27,6 +29,8 @@ export class ProfileStore {
 
   constructor() {
     this.data = this.load();
+    this.localizeDefaultNames();
+    i18n.onChange(() => this.localizeDefaultNames());
   }
 
   public getProfiles(): readonly PlayerProfile[] {
@@ -210,6 +214,13 @@ export class ProfileStore {
 
     this.save();
     return { isNewPersonalBest, teamGoalReachedNow, player };
+  }
+
+  private localizeDefaultNames(): void {
+    const { profiles, highscores, teamProgress } = this.data;
+    for (const p of profiles) p.name = localizeDefaultName(p.name);
+    for (const h of highscores) h.playerName = localizeDefaultName(h.playerName);
+    teamProgress.contributors = teamProgress.contributors.map(localizeDefaultName);
   }
 
   private load(): PersistedData {

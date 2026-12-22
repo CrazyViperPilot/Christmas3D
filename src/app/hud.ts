@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { i18n } from '../i18n';
 import { DiegeticHUD } from '../ui/DiegeticHUD';
 import type { Dom } from './dom';
@@ -9,12 +10,16 @@ function formatTimer(seconds: number): string {
   return `${Math.floor(total / 60)}:${rest.toString().padStart(2, '0')}`;
 }
 
+const NOTICE_MS = 6000;
+
 /** Live round numbers and hints: on the wooden sign in 3D and in the bar at the top of the browser. */
 export class Hud {
   private readonly dom: Dom;
   private readonly systems: GameSystems;
   private readonly sign = new DiegeticHUD();
   private hint: () => string = () => i18n.t.signReadyHint;
+  private notice: () => string = () => '';
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private lastDisplayedSecond = -1;
 
   constructor(dom: Dom, systems: GameSystems) {
@@ -24,10 +29,24 @@ export class Hud {
     i18n.onChange(() => this.refresh());
   }
 
+  /** The wooden sign, for whoever moves it to another place. */
+  public getSignGroup(): THREE.Group {
+    return this.sign.group;
+  }
+
   /** Shows a hint on the wooden sign. A function, so that it can follow a language switch. */
   public showHint(text: () => string): void {
     this.hint = text;
     this.refresh();
+  }
+
+  /** Shows a short message over the browser view for a few seconds, also above open panels. */
+  public showNotice(text: () => string): void {
+    this.notice = text;
+    this.refresh();
+    this.dom.hudNotice.classList.remove('hidden');
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.dom.hudNotice.classList.add('hidden'), NOTICE_MS);
   }
 
   public refresh(): void {
@@ -51,6 +70,8 @@ export class Hud {
       t.hudCombo
     }: ${combo > 1 ? `x${combo}` : '-'}`;
 
+    this.dom.hudNotice.textContent = this.notice();
+    this.dom.btnMute.title = t.hudSoundTooltip;
     this.dom.btnMute.textContent = audio.isMuted() ? t.hudSoundOff : t.hudSoundOn;
     this.dom.btnLangHud.textContent = t.menuLanguageButton;
     this.dom.btnMenu3D.textContent = t.hudMenu3D;

@@ -32,7 +32,7 @@ const SNOWBALL_MAX_AGE = 3.2;
  * Festive Candy-Cane Snowball Launcher ("Zuckerstangen-Werfer") with:
  * - Pooled glitter snowballs & arc physics
  * - Kid-friendly aim assist tuned per difficulty (Schneeflocke vs. Nordpol-Profi)
- * - Recoil animation, muzzle glow flash, and Glitzer-Turbo mode ready for Paket 5
+ * - Recoil animation, muzzle glow flash, and Glitzer-Turbo mode
  */
 export class SnowballLauncher {
   public readonly toolGroup: THREE.Group;

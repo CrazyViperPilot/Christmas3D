@@ -136,6 +136,7 @@ export class ScreenFlow {
     const { audio, passthrough, input } = this.systems;
     audio.unlockFromGesture();
     passthrough.setEnabled(false);
+    this.landing.setXRStartFailed(false);
     this.landing.hide('desktop');
     input.setDesktopEnabled(true);
     this.openMainMenu();
@@ -147,10 +148,15 @@ export class ScreenFlow {
     if (this.xrStartPending || engine.isInXR()) return;
 
     this.xrStartPending = true;
+    this.landing.setXRStartFailed(false);
     audio.unlockFromGesture();
     const started = mode === 'ar' ? await engine.enterAR() : await engine.enterVR();
     this.xrStartPending = false;
-    if (!started) return;
+    if (!started) {
+      if (this.landing.isOpen()) this.landing.setXRStartFailed(true);
+      else this.hud.showNotice(() => i18n.t.xrStartFailed);
+      return;
+    }
 
     passthrough.setEnabled(mode === 'ar');
     this.landing.hide('xr');

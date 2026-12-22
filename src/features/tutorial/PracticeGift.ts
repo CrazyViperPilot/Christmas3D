@@ -17,6 +17,8 @@ export class PracticeGift {
   private readonly particles: ParticleBurstPool;
   private readonly home = new THREE.Vector3();
   private gift: Gift | null = null;
+  /** Presents are smaller in the living room. */
+  private usualScale = 1;
 
   constructor(gifts: GiftManager, particles: ParticleBurstPool) {
     this.gifts = gifts;
@@ -42,8 +44,9 @@ export class PracticeGift {
     return this.gift?.isCollectible() ?? false;
   }
 
+  /** 1 is its usual size. */
   public setScale(scale: number): void {
-    this.gift?.group.scale.setScalar(scale);
+    this.gift?.group.scale.setScalar(scale * this.usualScale);
   }
 
   public update(): void {
@@ -72,6 +75,7 @@ export class PracticeGift {
 
   private spawn(position: THREE.Vector3): Gift {
     this.gift = this.gifts.spawnDroppedGift('normal', PALETTE, position);
+    this.usualScale = this.gift.group.scale.x;
     return this.gift;
   }
 }

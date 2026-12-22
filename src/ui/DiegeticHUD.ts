@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { i18n } from '../i18n';
+import { COLORS, UI_FONT } from './theme';
 
 export interface DiegeticHUDState {
   title: string;
@@ -53,7 +54,6 @@ export class DiegeticHUD {
 
     this.buildSignMesh();
     this.redraw();
-    i18n.onChange(() => this.redraw());
   }
 
   public updateState(partial: Partial<DiegeticHUDState>): void {
@@ -108,12 +108,12 @@ export class DiegeticHUD {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = '#ffd166';
+    ctx.strokeStyle = COLORS.gold;
     ctx.lineWidth = 10;
     ctx.strokeRect(10, 10, w - 20, h - 20);
 
-    ctx.fillStyle = '#6ef3d6';
-    ctx.font = '800 32px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.mint;
+    ctx.font = `800 32px ${UI_FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(this.state.title, w / 2, 58, w - 52);
 
@@ -126,8 +126,8 @@ export class DiegeticHUD {
       metaParts.push(t.signTime(`${mins}:${secs.toString().padStart(2, '0')}`));
     }
     if (metaParts.length > 0) {
-      ctx.fillStyle = '#ffd166';
-      ctx.font = '700 26px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.gold;
+      ctx.font = `700 26px ${UI_FONT}`;
       ctx.fillText(metaParts.join('  •  '), w / 2, 100, w - 52);
     }
 
@@ -141,26 +141,26 @@ export class DiegeticHUD {
       ctx.stroke();
     }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 54px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.white;
+    ctx.font = `800 54px ${UI_FONT}`;
     ctx.fillText(`${this.state.score}`, w * 0.18, colY, 195);
 
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = COLORS.gold;
     ctx.fillText(`${this.state.giftsSaved}`, w * 0.52, colY, 165);
 
-    ctx.fillStyle = this.state.combo >= 3 ? '#ff8fab' : '#8ae9ff';
+    ctx.fillStyle = this.state.combo >= 3 ? COLORS.pink : COLORS.ice;
     ctx.fillText(this.state.combo > 1 ? `x${this.state.combo}` : '-', w * 0.84, colY, 155);
 
-    ctx.fillStyle = '#b9d4ee';
-    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.soft;
+    ctx.font = `700 22px ${UI_FONT}`;
     ctx.fillText(t.signPoints, w * 0.18, colY + 40);
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = COLORS.gold;
     ctx.fillText(t.signInSleigh, w * 0.52, colY + 40);
-    ctx.fillStyle = '#8ae9ff';
+    ctx.fillStyle = COLORS.ice;
     ctx.fillText(t.signCombo, w * 0.84, colY + 40);
 
-    ctx.fillStyle = '#6ef3d6';
-    ctx.font = '600 24px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.mint;
+    ctx.font = `600 24px ${UI_FONT}`;
     ctx.fillText(this.state.statusHint, w / 2, 316, w - 56);
 
     this.texture.needsUpdate = true;

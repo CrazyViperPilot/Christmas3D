@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { UI_FONT } from '../../core/theme';
 import { i18n } from '../../i18n';
 import { drawRoundedRect, VRPanel } from '../../ui/VRPanel';
 import { drawPicture, type PictureOptions } from './pictures';
@@ -7,7 +8,6 @@ const WIDTH = 1040;
 const HEIGHT = 800;
 const PICTURE_Y = 118;
 const PICTURE_HEIGHT = 560;
-const FONT = 'system-ui, sans-serif';
 const PROGRESS = ['hit', 'grab', 'sleigh'] as const;
 
 export interface SignContent extends Omit<PictureOptions, 'width' | 'height' | 'frame'> {
@@ -62,7 +62,7 @@ export class TutorialSign {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 58px ${FONT}`;
+    ctx.font = `800 58px ${UI_FONT}`;
     ctx.fillText(content.sentence, WIDTH / 2, 72, WIDTH - 60);
 
     ctx.save();
@@ -89,7 +89,7 @@ export class TutorialSign {
       {
         bg: 'rgba(255, 255, 255, 0.14)',
         hoverBg: 'rgba(255, 255, 255, 0.32)',
-        font: `700 36px ${FONT}`,
+        font: `700 36px ${UI_FONT}`,
         radius: 24,
       }
     );

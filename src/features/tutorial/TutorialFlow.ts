@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameContext } from '../../app/GameContext';
 import type { PlayerProfile } from '../../core/types';
-import { createWinterLayout } from '../../gameplay/PlayLayout';
+import { createRoomLayout, createWinterLayout } from '../../gameplay/PlayLayout';
 import { PracticeTargets } from '../../gameplay/PracticeTargets';
 import { i18n } from '../../i18n';
 import { PracticeGift } from './PracticeGift';
@@ -94,7 +94,10 @@ export class TutorialFlow {
     if (store.getGameMode() === 'solo') sleigh.clearSavedGifts();
     stateMachine.transition('TUTORIAL');
 
-    const places = practicePlaces(createWinterLayout(this.ctx.props.hidingSpots));
+    const { passthrough, props } = this.ctx;
+    const places = practicePlaces(
+      passthrough.isActive() ? createRoomLayout() : createWinterLayout(props.hidingSpots)
+    );
     this.giftPlace.copy(places.gift);
     this.sign.place(places.sign);
     this.targets.place(places.target, places.targetScale);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestGame } from './helpers/game';
 import * as THREE from 'three';
 import { i18n } from '../src/i18n';
+import { MainMenuUI } from '../src/ui/MainMenuUI';
 import { VRPanel } from '../src/ui/VRPanel';
 
 afterEach(() => i18n.setLanguage('de'));
@@ -93,12 +94,14 @@ describe('Bildschirme', () => {
 describe('Menüplätze neben dem Startknopf', () => {
   it('erscheinen erst, wenn jemand sie belegt, und rufen ihre Aktion auf', () => {
     const { ctx, press, has } = createTestGame();
-    expect(has(ctx.menu.panel, 'btn-side-left')).toBe(false);
+    // A menu of its own: in the game's menu the features have already taken their places.
+    const menu = new MainMenuUI(ctx.store, {} as never);
+    expect(has(menu.panel, 'btn-side-left')).toBe(false);
     const onClick = vi.fn();
     const label = vi.fn(() => i18n.t.menuRename);
-    ctx.menu.setSideButton('left', { label, onClick });
-    expect(has(ctx.menu.panel, 'btn-side-right')).toBe(false);
-    press(ctx.menu.panel, 'btn-side-left');
+    menu.setSideButton('left', { label, onClick });
+    expect(has(menu.panel, 'btn-side-right')).toBe(false);
+    press(menu.panel, 'btn-side-left');
     expect(onClick).toHaveBeenCalledOnce();
 
     label.mockClear();

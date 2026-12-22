@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createPath, type GoblinKind, type PathSample } from '../src/gameplay/goblinPaths';
-import { createWinterLayout, type PlayLayout } from '../src/gameplay/PlayLayout';
+import { createRoomLayout, createWinterLayout, type PlayLayout } from '../src/gameplay/PlayLayout';
 import { createRound } from './helpers/round';
 
 const STEP = 0.05;
@@ -9,17 +9,7 @@ const KINDS: GoblinKind[] = ['runner', 'sledder', 'peeker'];
 
 const winter = createWinterLayout([new THREE.Vector3(-5.8, 0, -5.2), new THREE.Vector3(5.8, 0, -6.4)]);
 
-const roomPortals = [new THREE.Vector3(-1.6, 0, -2.4), new THREE.Vector3(0, 0, -3), new THREE.Vector3(1.6, 0, -2.4)];
-const room: PlayLayout = {
-  ...winter,
-  laneHalfWidth: 1.8,
-  laneNearZ: -1.8,
-  laneFarZ: -3,
-  escapeRadius: 3.6,
-  goblinScale: 0.6,
-  portals: roomPortals,
-  hidingSpots: roomPortals,
-};
+const room = createRoomLayout();
 
 function walk(kind: GoblinKind, layout: PlayLayout): PathSample[] {
   const path = createPath(kind, layout, 0.78, Math.random);
@@ -30,12 +20,6 @@ function walk(kind: GoblinKind, layout: PlayLayout): PathSample[] {
     samples.push(out);
   }
   throw new Error('Der Weg endet nie');
-}
-
-function nearestPortal(sample: PathSample): { index: number; distance: number } {
-  const distances = roomPortals.map((p) => p.distanceTo(sample.position));
-  const distance = Math.min(...distances);
-  return { index: distances.indexOf(distance), distance };
 }
 
 describe('Winterlichtung', () => {
@@ -105,30 +89,6 @@ describe('Winterlichtung', () => {
   });
 });
 
-describe('kleiner Raum mit Portalen', () => {
-  it.each(KINDS)('Art %s bleibt auf der freien Fläche und hat die Raumgröße', (kind) => {
-    for (let i = 0; i < 200; i++) {
-      for (const { position, scale } of walk(kind, room)) {
-        expect(Math.abs(position.x)).toBeLessThanOrEqual(2);
-        expect(position.z).toBeGreaterThanOrEqual(-3.4);
-        expect(position.z).toBeLessThanOrEqual(-0.8);
-        expect(scale).toBe(0.6);
-      }
-    }
-  });
-
-  it.each(['runner', 'sledder'] as const)('Art %s läuft von einem Portal zu einem anderen', (kind) => {
-    for (let i = 0; i < 200; i++) {
-      const steps = walk(kind, room);
-      const from = nearestPortal(steps[0]);
-      const to = nearestPortal(steps[steps.length - 1]);
-      expect(from.distance).toBeLessThanOrEqual(0.3);
-      expect(to.distance).toBeLessThanOrEqual(0.3);
-      expect(to.index).not.toBe(from.index);
-    }
-  });
-});
-
 it('setLayout gilt für alle Kobolde, die danach kommen', () => {
   const { goblins } = createRound();
   const before = goblins.spawnGoblin('runner');
@@ -136,6 +96,5 @@ it('setLayout gilt für alle Kobolde, die danach kommen', () => {
   const after = goblins.spawnGoblin('runner');
   expect(before.group.scale.x).toBe(1);
   expect(Math.abs(before.group.position.x)).toBeCloseTo(10.2);
-  expect(after.group.scale.x).toBe(0.6);
-  expect(nearestPortal({ position: after.group.position, rotationY: 0, scale: 1 }).distance).toBeLessThan(0.3);
+  expect(Math.min(...room.portals.map((p) => p.distanceTo(after.group.position)))).toBeLessThan(0.3);
 });

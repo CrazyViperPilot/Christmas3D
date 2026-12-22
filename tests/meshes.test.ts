@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { disposeOwned, sharedGeometry, sharedMaterial } from '../src/gameplay/meshCache';
 import type { GoblinKind } from '../src/gameplay/Goblin';
 import { Sleigh } from '../src/world/Sleigh';
@@ -83,6 +83,17 @@ it('Geschenke in allen Größen teilen ihre Geometrien', () => {
   for (const geometry of geometriesOf(drop('mega').group)) expect(normal.has(geometry)).toBe(true);
 });
 
+it('rührt die Geometrie nicht an, die three.js für alle Sprites gemeinsam nutzt', () => {
+  const [sprite, other] = [new THREE.Sprite(), new THREE.Sprite()];
+  const geometryFreed = vi.fn();
+  const materialFreed = vi.fn();
+  other.geometry.addEventListener('dispose', geometryFreed);
+  sprite.material.addEventListener('dispose', materialFreed);
+  disposeOwned(new THREE.Group().add(sprite));
+  expect(geometryFreed).not.toHaveBeenCalled();
+  expect(materialFreed).toHaveBeenCalledTimes(1);
+});
+
 it('gibt eigene Teile frei, sobald Kobold oder Geschenk verschwinden', () => {
   const { goblins, gifts } = createRound();
   const palette = { boxColor: 0xff0000, ribbonColor: 0xffffff };
@@ -128,6 +139,51 @@ it('weggesprengte Boss-Teile lassen das Aussehen des nächsten Bosses unberührt
   r.step(2);
   expect(r.boss.isDefeated()).toBe(true);
   expect(freed).not.toHaveBeenCalled();
+});
+
+describe('eigene Teile an weggesprengten Boss-Stücken', () => {
+  /** Pops the boss's head off and hangs an own part onto the flying piece. */
+  function popHead() {
+    const r = createRound();
+    const scene = r.boss.group.parent as THREE.Object3D;
+    r.director.startNewRound();
+    r.director.skipToBoss();
+    r.step(3);
+    const before = new Set(scene.children);
+    r.hitBoss(3);
+    const flying = scene.children.filter((o) => o instanceof THREE.Group && !before.has(o));
+    expect(flying).toHaveLength(1);
+
+    const own = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    const freed: string[] = [];
+    own.geometry.addEventListener('dispose', () => freed.push('Geometrie'));
+    own.material.addEventListener('dispose', () => freed.push('Material'));
+    flying[0].add(own);
+    return { r, freed, inScene: () => flying[0].parent === scene };
+  }
+
+  it('werden frei, wenn das Stück gelandet ist', () => {
+    const { r, freed, inScene } = popHead();
+    r.step(0.5);
+    expect(inScene()).toBe(true);
+    expect(freed).toEqual([]);
+    r.step(1);
+    expect(inScene()).toBe(false);
+    expect(freed).toEqual(['Geometrie', 'Material']);
+  });
+
+  it('werden frei, wenn die Runde mitten im Flug endet', () => {
+    const { r, freed, inScene } = popHead();
+    r.director.stopRound();
+    expect(inScene()).toBe(false);
+    expect(freed).toEqual(['Geometrie', 'Material']);
+  });
+});
+
+it('der leere Schlitten kennt schon Farben, damit das erste Geschenk keinen Shader nachlädt', () => {
+  const cargo = meshesOf(new Sleigh().group).filter((m) => m instanceof THREE.InstancedMesh);
+  expect(cargo.length).toBe(2);
+  for (const mesh of cargo) expect((mesh as THREE.InstancedMesh).instanceColor).not.toBeNull();
 });
 
 it('der Schlitten braucht für 60 Geschenke nicht mehr Teile als für eines', () => {
