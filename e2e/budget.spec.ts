@@ -25,7 +25,16 @@ interface RoundUsage {
  */
 function countStartGeometries(): number {
   const { renderer, scene, camera } = window.__game!.engine;
+  const { popups } = window.__game!.ctx;
   renderer.setAnimationLoop(null);
+  // Popups keep a fixed set of text pictures: fill it, or its size would depend on the round's luck.
+  for (let i = 0; i < 40; i++) {
+    popups.spawn(scene.position, `Text ${i}`);
+    if (i % 10 === 9) {
+      renderer.render(scene, camera);
+      popups.update(5);
+    }
+  }
   const hidden: any[] = [];
   const culled: any[] = [];
   scene.traverse((o: any) => {
