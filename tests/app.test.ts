@@ -80,15 +80,64 @@ describe('Bildschirme', () => {
     expect(dom.overlay.classList.contains('hidden')).toBe(false);
   });
 
-  it('meldet die gespeicherte Runde, mit dem Ergebnis schon im Profil', () => {
+  it('meldet die gespeicherte Runde, sobald die Ergebnistafel offen ist', () => {
     const { ctx, step } = createTestGame();
     const seen: unknown[] = [];
     ctx.bus.on('round:recorded', ({ player, result, teamGoalReachedNow }) =>
-      seen.push([player.roundsPlayed, result.awardId, teamGoalReachedNow])
+      seen.push([
+        player.roundsPlayed,
+        result.awardId,
+        teamGoalReachedNow,
+        ctx.engine.scene.getObjectByName('RoundSummaryVRPanel')!.visible,
+      ])
     );
     ctx.screens.startRound();
     step(175);
-    expect(seen).toEqual([[1, 'christmas-rescuer', false]]);
+    expect(seen).toEqual([[1, 'christmas-rescuer', false, true]]);
+  });
+});
+
+describe('Werkzeuge und Fadenkreuz am PC', () => {
+  const inHand = ({ ctx, dom }: ReturnType<typeof createTestGame>) => [
+    ctx.launcher.toolGroup.visible,
+    ctx.lasso.toolGroup.visible,
+    !dom.crosshair.classList.contains('hidden'),
+  ];
+
+  it('sind beim Üben da, auch wenn das Schild schon vorher offen war', () => {
+    const game = createTestGame();
+    const { ctx, dom } = game;
+    dom.btnDesktop.click();
+    const sign = newPanel();
+    ctx.screens.registerPanel(sign, { blocksShots: false });
+    ctx.screens.show(sign);
+    expect(inHand(game)).toEqual([false, false, false]);
+    ctx.stateMachine.transition('TUTORIAL');
+    expect(inHand(game)).toEqual([true, true, true]);
+  });
+
+  it('das Fadenkreuz ist wieder da, wenn eine angehaltene Runde neu beginnt', () => {
+    const { ctx, dom } = createTestGame();
+    dom.btnDesktop.click();
+    ctx.screens.startRound();
+    ctx.engine.setGameplayPaused(true);
+    ctx.hud.updateVisibility();
+    expect(dom.crosshair.classList.contains('hidden')).toBe(true);
+    ctx.screens.startRound();
+    expect(dom.crosshair.classList.contains('hidden')).toBe(false);
+  });
+
+  it('das Fadenkreuz verschwindet, wenn mitten in der Runde VR startet', async () => {
+    const { ctx, dom } = createTestGame();
+    dom.btnDesktop.click();
+    ctx.screens.startRound();
+    expect(dom.crosshair.classList.contains('hidden')).toBe(false);
+    vi.spyOn(ctx.engine, 'enterVR').mockImplementation(async () => {
+      (ctx.engine.renderer.xr as { isPresenting: boolean }).isPresenting = true;
+      return 'started';
+    });
+    await ctx.screens.startXR('vr');
+    expect(dom.crosshair.classList.contains('hidden')).toBe(true);
   });
 });
 

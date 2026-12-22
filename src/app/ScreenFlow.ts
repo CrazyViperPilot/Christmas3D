@@ -1,3 +1,4 @@
+import type { XRStartResult } from '../core/Engine';
 import type { PlayerProfile, RoundResult } from '../core/types';
 import { i18n } from '../i18n';
 import { awardText } from '../i18n/awards';
@@ -123,13 +124,17 @@ export class ScreenFlow {
     const isTeam = store.getGameMode() === 'team';
     if (isTeam) showTeamSleigh(sleigh, store);
     waves.startNewRound(!isTeam);
+    // The end of a pause is no change of state.
     this.hud.updateVisibility();
     this.hud.showHint(() => i18n.t.signStartHint(player.name));
   }
 
   public skipToBoss(): void {
     this.systems.waves.skipToBoss();
-    this.hud.updateVisibility();
+  }
+
+  public isLandingOpen(): boolean {
+    return this.landing.isOpen();
   }
 
   /** Back to the HTML page. */
@@ -149,7 +154,7 @@ export class ScreenFlow {
     const { audio, passthrough, input } = this.systems;
     audio.unlockFromGesture();
     passthrough.setEnabled(false);
-    this.landing.setXRStartFailed(false);
+    this.landing.setXRProblem(null);
     this.landing.hide('desktop');
     input.setDesktopEnabled(true);
     this.openMainMenu();
@@ -160,14 +165,19 @@ export class ScreenFlow {
     const { audio, engine, passthrough } = this.systems;
     if (this.xrStartPending || engine.isInXR()) return;
 
-    this.xrStartPending = true;
-    this.landing.setXRStartFailed(false);
+    this.landing.setXRProblem(null);
     audio.unlockFromGesture();
-    const started = mode === 'ar' ? await engine.enterAR() : await engine.enterVR();
-    this.xrStartPending = false;
-    if (!started) {
-      if (this.landing.isOpen()) this.landing.setXRStartFailed(true);
-      else this.hud.showNotice(() => i18n.t.xrStartFailed);
+    let result: XRStartResult;
+    this.xrStartPending = true;
+    try {
+      result = mode === 'ar' ? await engine.enterAR() : await engine.enterVR();
+    } finally {
+      this.xrStartPending = false;
+    }
+    if (result !== 'started') {
+      const problem = (): string => (result === 'declined' ? i18n.t.xrDeclined : i18n.t.xrStartFailed);
+      if (this.landing.isOpen()) this.landing.setXRProblem(problem);
+      else this.hud.showNotice(problem);
       return;
     }
 
@@ -248,7 +258,6 @@ export class ScreenFlow {
   private finishRound(result: RoundResult): void {
     const { store, input, bus } = this.systems;
     const { player, isNewPersonalBest, teamGoalReachedNow } = store.recordRoundResult(result);
-    bus.emit('round:recorded', { player, result, teamGoalReachedNow });
 
     input.pulseLauncherHaptic(0.7, 140);
     input.pulseLassoHaptic(0.7, 140);
@@ -258,6 +267,7 @@ export class ScreenFlow {
       const { title } = awardText(result.awardId, result.maxCombo);
       return `${player.name}: ${title}! (${i18n.t.menuPlayerPoints(result.score)})`;
     });
+    bus.emit('round:recorded', { player, result, teamGoalReachedNow });
   }
 
   private openPassHeadset(nextPlayer: PlayerProfile): void {

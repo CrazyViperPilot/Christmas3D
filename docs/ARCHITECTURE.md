@@ -29,12 +29,14 @@ Die Richtung ist verbindlich: Kein Ordner unterhalb von `ui` importiert aus `ui`
 | Bedarf | Anschluss |
 |---|---|
 | eigene Tafel | `ctx.screens.registerPanel(panel)`, dann `show(panel)`; mit `{ blocksShots: false }` darf dabei geschossen werden |
+| Tafeln schließen | `ctx.screens.hideAll()` schließt alle; `show(panel)` schließt die anderen von selbst; zurück ins Menü führt `openMainMenu()` |
 | Knopf neben dem Startknopf | `ctx.menu.setSideButton('left' \| 'right', { label, onClick })` |
 | vor einer Runde eingreifen | `ctx.screens.setRoundGate(gate)`; liefert `gate` `true`, startet die Runde nicht |
 | Hinweis auf dem Holzschild | `ctx.hud.showHint(() => i18n.t.…)`, als Funktion, damit er der Sprache folgt |
+| kurze Meldung am Bildschirm | `ctx.hud.showNotice(() => i18n.t.…)`: 6 s oben in der Browseransicht, auch über offenen Tafeln; in der Brille unsichtbar, dort den Hinweis nehmen |
 | etwas pro Bild tun | `ctx.engine.addUpdatable(cb, 'gameplay' \| 'always')` |
 | Spiel anhalten | `ctx.engine.setGameplayPaused(true)`; wer die Runde verlässt oder neu startet, hebt die Pause auf |
-| Ergebnis einer Runde | Ereignis `round:recorded`, gesendet nach dem Speichern |
+| Ergebnis einer Runde | Ereignis `round:recorded`: Ergebnis gespeichert, Ergebnistafel offen, Hinweis gesetzt |
 
 ## Laufzeit
 
@@ -56,7 +58,7 @@ flowchart LR
 
 **Hauptschleife:** `Engine.step(dt)` ruft pro Bild alle `addUpdatable`-Funktionen in der Reihenfolge ihrer Anmeldung auf, `dt` ist höchstens 0,05 s. In der Pause ruht die Gruppe `gameplay` samt ihrer eigenen Uhr, `always` läuft weiter. Reihenfolge in `createGame.ts`: Eingabe, Welt (`always`), Werkzeuge, Kobolde, Boss, Geschenke, Regie, Punkte, Effekte (`gameplay`), Zeiger auf Tafeln (`always`).
 
-**Zustände:** `MENU → PLAYING → BOSS → ROUND_END → PASS_HEADSET → PLAYING`. Aus jedem Zustand führt der Weg zurück zu `MENU`. `TUTORIAL` gilt beim Üben: Werkzeuge in der Hand, aber keine Runde. `StateMachine` prüft Übergänge nicht, sie meldet sie nur.
+**Zustände:** `MENU → PLAYING → BOSS → ROUND_END → PASS_HEADSET → PLAYING`. Aus jedem Zustand führt der Weg zurück zu `MENU`. `TUTORIAL` gilt beim Üben: Werkzeuge in der Hand, aber keine Runde. Werkzeuge und Fadenkreuz am PC folgen dem Zustand von selbst. `StateMachine` prüft Übergänge nicht, sie meldet sie nur.
 
 **Runde:** Welle 1 (50 s), Welle 2 (55 s), Boss (höchstens 65 s). Ende bei gerettetem Mega-Geschenk, 14 s nach dem Boss-Sieg oder nach Ablauf der Zeit.
 
@@ -89,9 +91,4 @@ Push auf `main` startet `.github/workflows/deploy.yml` (Build und Upload). Vorau
 
 ## Bekannte Abweichungen
 
-| Abweichung | Behoben durch |
-|---|---|
-| Keine Freigabe von GPU-Speicher | Plan, Aufgabe 5 |
-| Kobold-Wege ignorieren den Wohnzimmer-Modus | Plan, Aufgaben 5 und 13 |
-
-Der [Verbesserungsplan](superpowers/plans/2026-12-22-verbesserungen.md) enthält die Details. Wer eine Abweichung behebt, streicht hier die Zeile.
+Zurzeit keine. Wer eine findet, trägt sie hier mit der geplanten Behebung ein und streicht sie danach wieder. Einzelheiten zu laufenden Arbeiten stehen im [Verbesserungsplan](superpowers/plans/2026-12-22-verbesserungen.md).

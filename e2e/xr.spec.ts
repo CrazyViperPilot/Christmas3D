@@ -117,13 +117,13 @@ for (const step of ['makeXRCompatible', 'requestReferenceSpace'] as const) {
       return engine.enterVR();
     }, step);
 
-    expect(started).toBe(false);
+    expect(started).toBe('failed');
     expect(await isInXR(page)).toBe(false);
     expect(await size()).toEqual(before);
     // The 3D menu stays open: a failed start must not throw the child out of it.
     await expect(page.locator('#overlay')).toHaveClass(/hidden/);
 
-    expect(await page.evaluate(() => window.__game!.engine.enterVR())).toBe(true);
+    expect(await page.evaluate(() => window.__game!.engine.enterVR())).toBe('started');
     expect(await isInXR(page)).toBe(true);
   });
 }

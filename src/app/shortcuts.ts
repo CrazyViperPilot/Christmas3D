@@ -1,13 +1,12 @@
+import { TURBO_SECONDS } from '../core/Config';
 import { i18n } from '../i18n';
 import type { Dom } from './dom';
 import type { GameContext } from './GameContext';
 
-const TURBO_SECONDS = 6.5;
-
 /** Buttons and keys of the browser view. In the headset everything runs through the 3D panels. */
 export function connectShortcuts(ctx: GameContext, dom: Dom): void {
   const { bus, audio, engine, screens, stateMachine, launcher } = ctx;
-  const landingOpen = (): boolean => !dom.overlay.classList.contains('hidden');
+  const landingOpen = (): boolean => screens.isLandingOpen();
   const inRound = (): boolean => stateMachine.state === 'PLAYING' || stateMachine.state === 'BOSS';
 
   dom.btnLangHud.addEventListener('click', () => {

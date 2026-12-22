@@ -25,6 +25,9 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyConfig> = {
   },
 };
 
+/** How long the glitter turbo of a golden gift lasts. */
+export const TURBO_SECONDS = 6.5;
+
 export const WORLD_CONFIG = {
   /** Radius of the playable snowy clearing in meters. */
   clearingRadius: 16,

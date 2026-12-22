@@ -20,7 +20,7 @@ export class Landing {
   private readonly actions: LandingActions;
   private vrSupported = false;
   private arSupported = false;
-  private xrStartFailed = false;
+  private xrProblem: (() => string) | null = null;
 
   constructor(dom: Dom, store: ProfileStore, bus: EventBus, actions: LandingActions) {
     this.dom = dom;
@@ -66,12 +66,12 @@ export class Landing {
     this.refresh();
   }
 
-  /** Tells the child that the headset did not start; false takes the message away again. */
-  public setXRStartFailed(failed: boolean): void {
-    this.xrStartFailed = failed;
+  /** Says why the headset did not start; null takes the message away again. */
+  public setXRProblem(text: (() => string) | null): void {
+    this.xrProblem = text;
     this.refresh();
     // With many profiles or a low screen the message would be below the visible part.
-    if (failed) this.dom.xrStatus.scrollIntoView({ block: 'center' });
+    if (text) this.dom.xrStatus.scrollIntoView({ block: 'center' });
   }
 
   public refresh(): void {
@@ -103,8 +103,8 @@ export class Landing {
     // Named differently next to the VR buttons, so that nobody with a headset ends up here by mistake.
     dom.btnDesktop.textContent = hasHeadset ? t.btnDesktopNoHeadset : t.btnDesktopMenu;
     const status = hasHeadset ? t.xrStatusReady : t.xrStatusDesktop;
-    dom.xrStatus.textContent = this.xrStartFailed ? t.xrStartFailed : status;
-    dom.xrStatus.classList.toggle('status-warning', this.xrStartFailed);
+    dom.xrStatus.textContent = this.xrProblem?.() ?? status;
+    dom.xrStatus.classList.toggle('status-warning', this.xrProblem !== null);
   }
 
   private chooseLanguage(language: Language): void {

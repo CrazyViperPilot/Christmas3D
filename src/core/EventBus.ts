@@ -22,7 +22,7 @@ export type GameEventMap = {
   'boss:hit': { hpRemaining: number; maxHp: number; stage: number; stagePopped: boolean };
   'boss:defeated': { bonusPoints: number };
   'round:finished': { score: number; giftsSaved: number; bossDefeated: boolean };
-  /** After the result was stored, so `player` already contains this round. */
+  /** Last step of a round: the result is stored in `player` and the summary is already open. */
   'round:recorded': { player: PlayerProfile; result: RoundResult; teamGoalReachedNow: boolean };
 };
 

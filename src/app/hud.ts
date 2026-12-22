@@ -3,6 +3,7 @@ import { i18n } from '../i18n';
 import { DiegeticHUD } from '../ui/DiegeticHUD';
 import type { Dom } from './dom';
 import type { GameSystems } from './GameContext';
+import type { Landing } from './landing';
 
 function formatTimer(seconds: number): string {
   const total = Math.max(0, Math.ceil(seconds));
@@ -16,15 +17,17 @@ const NOTICE_MS = 6000;
 export class Hud {
   private readonly dom: Dom;
   private readonly systems: GameSystems;
+  private readonly landing: Landing;
   private readonly sign = new DiegeticHUD();
   private hint: () => string = () => i18n.t.signReadyHint;
   private notice: () => string = () => '';
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private lastDisplayedSecond = -1;
 
-  constructor(dom: Dom, systems: GameSystems) {
+  constructor(dom: Dom, systems: GameSystems, landing: Landing) {
     this.dom = dom;
     this.systems = systems;
+    this.landing = landing;
     systems.engine.scene.add(this.sign.group);
     i18n.onChange(() => this.refresh());
     systems.bus.on('state:changed', () => this.updateVisibility());
@@ -95,12 +98,15 @@ export class Hud {
   /** Crosshair, boss button and hand tools of the browser view follow the current screen. */
   public updateVisibility(): void {
     const { engine, stateMachine, launcher, lasso } = this.systems;
-    if (engine.isInXR()) return;
+    if (engine.isInXR()) {
+      // The tools follow the controllers there, and nobody aims with the mouse.
+      this.dom.crosshair.classList.add('hidden');
+      return;
+    }
 
     const { state } = stateMachine;
     const inRound = state === 'PLAYING' || state === 'BOSS';
-    const landingOpen = !this.dom.overlay.classList.contains('hidden');
-    const toolsInHand = (inRound || state === 'TUTORIAL') && !landingOpen;
+    const toolsInHand = (inRound || state === 'TUTORIAL') && !this.landing.isOpen();
     const aiming = toolsInHand && !engine.isGameplayPaused();
     this.dom.crosshair.classList.toggle('hidden', !aiming);
     // Only for developing, and only as long as there is a boss to jump to.

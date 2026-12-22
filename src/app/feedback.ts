@@ -1,9 +1,8 @@
 import * as THREE from 'three';
+import { TURBO_SECONDS } from '../core/Config';
 import { i18n } from '../i18n';
 import { COLORS } from '../ui/theme';
 import type { GameContext } from './GameContext';
-
-const TURBO_SECONDS = 6.5;
 
 /** Answers what happens in the round with popups, vibration, sky and hints. */
 export function connectFeedback(ctx: GameContext): void {
