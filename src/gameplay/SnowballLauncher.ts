@@ -48,6 +48,7 @@ export class SnowballLauncher {
   private readonly barrelRoot: THREE.Group;
 
   private difficulty: DifficultyId = 'snowflake';
+  private aimAssistFactor = 1;
   private fireCooldown = 0;
   private recoilOffset = 0;
   private muzzleFlash = 0;
@@ -143,6 +144,11 @@ export class SnowballLauncher {
 
   public getDifficulty(): DifficultyId {
     return this.difficulty;
+  }
+
+  /** 1 is normal; a higher value helps a player who does not hit anything yet. */
+  public setAimAssistFactor(factor: number): void {
+    this.aimAssistFactor = factor;
   }
 
   public registerTarget(target: AimTarget): void {
@@ -307,7 +313,7 @@ export class SnowballLauncher {
     aimDirection: THREE.Vector3
   ): THREE.Vector3 {
     const dir = aimDirection.clone().normalize();
-    const assistRadius = DIFFICULTIES[this.difficulty].aimAssistRadius;
+    const assistRadius = DIFFICULTIES[this.difficulty].aimAssistRadius * this.aimAssistFactor;
 
     let bestTargetPos: THREE.Vector3 | null = null;
     let bestPerpDist = assistRadius;
