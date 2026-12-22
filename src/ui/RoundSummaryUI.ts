@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { i18n } from '../core/I18n';
-import type { RoundResult } from '../gameplay/ScoreManager';
+import type { RoundResult } from '../core/types';
+import { i18n } from '../i18n';
+import { awardText } from '../i18n/awards';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
@@ -46,14 +47,8 @@ export class RoundSummaryUI {
     });
   }
 
-  public show(viewData: SummaryViewData): void {
+  public setData(viewData: SummaryViewData): void {
     this.data = viewData;
-    this.panel.setVisible(true);
-    this.panel.redraw();
-  }
-
-  public hide(): void {
-    this.panel.setVisible(false);
   }
 
   private render(): void {
@@ -69,10 +64,8 @@ export class RoundSummaryUI {
     const mode = this.store.getGameMode();
     const team = this.store.getTeamProgress();
 
-    this.panel.drawBackground(
-      `${player.icon} ${player.name} – ${result.award.title}!`,
-      result.award.description
-    );
+    const award = awardText(result.awardId, result.maxCombo);
+    this.panel.drawBackground(`${player.icon} ${player.name} – ${award.title}!`, award.description);
 
     const ctx = this.panel.getContext();
 
