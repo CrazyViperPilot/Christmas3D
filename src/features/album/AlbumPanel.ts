@@ -119,7 +119,7 @@ export class AlbumPanel {
     ctx.fill();
     ctx.fillStyle = INK;
     ctx.font = `800 36px ${UI_FONT}`;
-    ctx.fillText(t.albumCount(count, total), 1166, 62, 210);
+    ctx.fillText(t.albumCount(count, total), 1166, 64, 210);
   }
 
   private drawPages(): void {
