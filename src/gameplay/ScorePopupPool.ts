@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ObjectPool } from '../core/ObjectPool';
+import { UI_FONT } from '../core/theme';
+import type { PlayLayout } from './PlayLayout';
 
 interface PopupItem {
   sprite: THREE.Sprite;
@@ -18,6 +20,7 @@ interface PopupItem {
 export class ScorePopupPool {
   private readonly pool: ObjectPool<PopupItem>;
   private readonly textureCache = new Map<string, THREE.CanvasTexture>();
+  private scale = 1;
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<PopupItem>(
@@ -49,6 +52,11 @@ export class ScorePopupPool {
     );
   }
 
+  /** Close to the player, popups are smaller, just like the goblins. */
+  public setLayout(layout: PlayLayout): void {
+    this.scale = layout.goblinScale;
+  }
+
   public spawn(
     worldPosition: THREE.Vector3,
     text: string,
@@ -63,14 +71,14 @@ export class ScorePopupPool {
     item.material.needsUpdate = true;
 
     item.sprite.position.copy(worldPosition);
-    item.sprite.position.y += 0.45;
-    item.baseScaleX = 1.35 * scaleMultiplier;
-    item.baseScaleY = 0.46 * scaleMultiplier;
+    item.sprite.position.y += 0.45 * this.scale;
+    item.baseScaleX = 1.35 * scaleMultiplier * this.scale;
+    item.baseScaleY = 0.46 * scaleMultiplier * this.scale;
     item.sprite.scale.set(item.baseScaleX, item.baseScaleY, 1);
     item.sprite.visible = true;
     item.age = 0;
     item.lifetime = 0.95;
-    item.riseSpeed = 1.1;
+    item.riseSpeed = 1.1 * this.scale;
   }
 
   public update(dt: number): void {
@@ -112,7 +120,7 @@ export class ScorePopupPool {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 72px system-ui, sans-serif';
+      ctx.font = `900 72px ${UI_FONT}`;
 
       // Crisp dark outline for instant readability against bright snow or sky
       ctx.lineWidth = 14;

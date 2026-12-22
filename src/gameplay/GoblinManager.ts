@@ -6,7 +6,7 @@ import { Goblin } from './Goblin';
 import type { GoblinKind } from './goblinPaths';
 import { disposeOwned } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
-import { createWinterLayout, type PlayLayout } from './PlayLayout';
+import { createWinterLayout, withoutBossPortal, type PlayLayout } from './PlayLayout';
 import { SnowballLauncher } from './SnowballLauncher';
 
 /**
@@ -22,7 +22,11 @@ export class GoblinManager {
   private readonly particles: ParticleBurstPool;
 
   private readonly goblins: Goblin[] = [];
+  /** The one new goblins use: `fullLayout`, or the one without the boss's portal. */
   private layout: PlayLayout;
+  private fullLayout: PlayLayout;
+  private bossLayout: PlayLayout;
+  private bossExpected = false;
   private difficulty: DifficultyId = 'snowflake';
   private autoSpawning = false;
   private spawnTimer = 0.6;
@@ -40,7 +44,8 @@ export class GoblinManager {
     this.launcher = launcher;
     this.gifts = gifts;
     this.particles = particles;
-    this.layout = createWinterLayout(hidingSpots);
+    this.layout = this.fullLayout = createWinterLayout(hidingSpots);
+    this.bossLayout = withoutBossPortal(this.layout);
 
     this.group = new THREE.Group();
     this.group.name = 'IceGoblins';
@@ -48,7 +53,15 @@ export class GoblinManager {
 
   /** Changes where goblins walk and how big they are; goblins already on their way keep their path. */
   public setLayout(layout: PlayLayout): void {
-    this.layout = layout;
+    this.fullLayout = layout;
+    this.bossLayout = withoutBossPortal(layout);
+    this.setBossExpected(this.bossExpected);
+  }
+
+  /** While the boss is there or about to come, new goblins stay away from its portal. */
+  public setBossExpected(expected: boolean): void {
+    this.bossExpected = expected;
+    this.layout = expected ? this.bossLayout : this.fullLayout;
   }
 
   public setDifficulty(difficulty: DifficultyId): void {

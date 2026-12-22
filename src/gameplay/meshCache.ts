@@ -33,12 +33,17 @@ export function sharedMaterial<T extends THREE.Material>(key: string, make: () =
   return fromCache(materials, key, make);
 }
 
-/** Frees the GPU memory of everything below `root` that is not shared. */
+/**
+ * Frees the geometries and materials below `root` that are not shared.
+ * Textures stay: a material never owns its textures, so whoever creates one disposes it.
+ */
 export function disposeOwned(root: THREE.Object3D): void {
   root.traverse((object) => {
     if (object instanceof THREE.InstancedMesh) object.dispose();
     const { geometry, material } = object as Partial<THREE.Mesh>;
-    if (geometry && !shared.has(geometry)) geometry.dispose();
+    // three.js uses one hidden geometry for all sprites of the app
+    const isSprite = object instanceof THREE.Sprite;
+    if (geometry && !isSprite && !shared.has(geometry)) geometry.dispose();
     for (const m of Array.isArray(material) ? material : [material]) {
       if (m && !shared.has(m)) m.dispose();
     }

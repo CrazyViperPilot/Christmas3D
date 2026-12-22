@@ -1,12 +1,7 @@
 import * as THREE from 'three';
 import { i18n } from '../i18n';
+import { COLORS } from '../ui/theme';
 import type { GameContext } from './GameContext';
-
-const GOLD = '#ffd166';
-const MINT = '#6ef3d6';
-const PINK = '#ff8fab';
-const ICE = '#8ae9ff';
-const RED = '#ff5964';
 
 const TURBO_SECONDS = 6.5;
 
@@ -27,7 +22,7 @@ export function connectFeedback(ctx: GameContext): void {
     popups.spawn(
       position.set(worldX, worldY, worldZ),
       isGolden ? i18n.t.popupGold : i18n.t.popupHit,
-      isGolden ? GOLD : MINT,
+      isGolden ? COLORS.gold : COLORS.mint,
       isGolden ? 1.15 : 0.92
     );
     input.pulseLauncherHaptic(isGolden ? 0.65 : 0.45, 65);
@@ -35,14 +30,13 @@ export function connectFeedback(ctx: GameContext): void {
   });
 
   bus.on('boss:hit', ({ hpRemaining, stage, stagePopped }) => {
-    position.copy(boss.group.position);
-    position.y += 2.5;
+    boss.getPopupPosition(position);
     if (stagePopped) {
       input.pulseLauncherHaptic(0.75, 120);
       input.pulseLassoHaptic(0.55, 100);
-      popups.spawn(position, stage === 2 ? i18n.t.popupBossHat : i18n.t.popupBossBall, PINK, 1.35);
+      popups.spawn(position, stage === 2 ? i18n.t.popupBossHat : i18n.t.popupBossBall, COLORS.pink, 1.35);
     } else {
-      popups.spawn(position, i18n.t.popupBoing, ICE, 1.0);
+      popups.spawn(position, i18n.t.popupBoing, COLORS.ice, 1.0);
     }
 
     hud.showHint(() => {
@@ -56,7 +50,7 @@ export function connectFeedback(ctx: GameContext): void {
     world.celebrate();
     input.pulseLauncherHaptic(0.85, 180);
     input.pulseLassoHaptic(0.85, 180);
-    popups.spawn(position.set(0, 2.4, -8.5), i18n.t.popupBossDefeated(bonusPoints), GOLD, 1.5);
+    popups.spawn(boss.getPopupPosition(position), i18n.t.popupBossDefeated(bonusPoints), COLORS.gold, 1.5);
     hud.showHint(() => i18n.t.hintBossDefeated);
   });
 
@@ -64,14 +58,14 @@ export function connectFeedback(ctx: GameContext): void {
     sleigh.getDropZoneWorldPosition(position);
     if (giftType === 'gold') {
       launcher.activateTurbo(TURBO_SECONDS);
-      popups.spawn(position, i18n.t.popupTurbo, GOLD, 1.3);
+      popups.spawn(position, i18n.t.popupTurbo, COLORS.gold, 1.3);
       input.pulseLauncherHaptic(0.7, 110);
       hud.showHint(() => i18n.t.hintGoldSaved);
     } else if (giftType === 'mega') {
-      popups.spawn(position, i18n.t.popupMega(points), RED, 1.45);
+      popups.spawn(position, i18n.t.popupMega(points), COLORS.red, 1.45);
       hud.showHint(() => i18n.t.hintMegaSaved);
     } else {
-      popups.spawn(position, `+${points}`, MINT, 1.05);
+      popups.spawn(position, `+${points}`, COLORS.mint, 1.05);
       hud.showHint(() => i18n.t.hintGiftSaved(totalSaved));
     }
   });
@@ -80,7 +74,7 @@ export function connectFeedback(ctx: GameContext): void {
     if (combo >= 4 && combo % 2 === 0) {
       sleigh.getDropZoneWorldPosition(position);
       position.y += 0.55;
-      popups.spawn(position, i18n.t.popupCombo(combo), PINK, 1.2);
+      popups.spawn(position, i18n.t.popupCombo(combo), COLORS.pink, 1.2);
     }
     hud.refresh();
   });

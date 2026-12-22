@@ -76,3 +76,32 @@ test('nur mit Wohnzimmer-Modus bleibt der Browser-Knopf ein Nebenknopf', async (
   await expect(page.locator('#btn-vr')).toBeHidden();
   await expect(page.locator('#btn-desktop')).toHaveCSS('background-image', 'none');
 });
+
+for (const [language, message, reload] of [
+  ['de', 'Ups, da klemmt was! Lade die Seite neu.', 'Neu laden'],
+  ['pl', 'Ups, coś się zacięło! Odśwież stronę.', 'Odśwież'],
+] as const) {
+  test(`scheitert der Start, hilft ein Knopf zum Neuladen (${language})`, async ({ page }) => {
+    await page.addInitScript((lang) => {
+      localStorage.setItem('operation_nordpol_lang_v1', lang);
+      if (sessionStorage.getItem('repaired')) return;
+      sessionStorage.setItem('repaired', 'yes');
+      HTMLCanvasElement.prototype.getContext = () => null;
+    }, language);
+    await page.goto('/');
+    await expect(page.getByRole('alert')).toHaveText(message);
+
+    await page.getByRole('button', { name: reload }).click();
+    await page.waitForFunction(() => '__game' in window);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('#btn-desktop')).toBeVisible();
+  });
+}
+
+test('die Schrift ist da, bevor die erste Tafel gezeichnet wird', async ({ page }) => {
+  await openGame(page);
+  const loaded = await page.evaluate(() =>
+    [600, 700, 800].map((weight) => document.fonts.check(`${weight} 24px 'Baloo 2'`, 'aął'))
+  );
+  expect(loaded).toEqual([true, true, true]);
+});

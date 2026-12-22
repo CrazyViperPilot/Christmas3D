@@ -12,7 +12,7 @@ export interface DesktopControlCallbacks {
  * in a standard browser before putting on the Meta Quest 3:
  * - Drag mouse or press WASD / Arrows to look around
  * - Left click (without dragging) or Space to fire a glitter snowball
- * - Right click or E reserved for Star Lasso (Paket 4)
+ * - Right click or E uses the Star Lasso
  */
 export class DesktopControls {
   public readonly launcherAnchor: THREE.Group;

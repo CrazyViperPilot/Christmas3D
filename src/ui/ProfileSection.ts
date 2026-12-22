@@ -1,6 +1,7 @@
 import type { DifficultyId } from '../core/Config';
 import { i18n } from '../i18n';
 import { MAX_PROFILES, PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
+import { COLORS, UI_FONT } from './theme';
 import type { VRPanel } from './VRPanel';
 
 export interface ProfileSectionActions {
@@ -75,8 +76,8 @@ export class ProfileSection {
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#8ae9ff';
-    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.ice;
+    ctx.font = `800 24px ${UI_FONT}`;
     ctx.fillText(t.menuWhoPlays, 58, 168, 262);
 
     if (all.length < MAX_PROFILES) {
@@ -91,8 +92,8 @@ export class ProfileSection {
         {
           bg: 'rgba(46, 196, 182, 0.35)',
           hoverBg: 'rgba(46, 196, 182, 0.72)',
-          border: '#6ef3d6',
-          font: '800 22px system-ui, sans-serif',
+          border: COLORS.mint,
+          font: `800 22px ${UI_FONT}`,
           radius: 12,
         }
       );
@@ -110,7 +111,7 @@ export class ProfileSection {
       {
         bg: 'rgba(255, 255, 255, 0.12)',
         hoverBg: 'rgba(255, 255, 255, 0.25)',
-        font: '700 21px system-ui, sans-serif',
+        font: `700 21px ${UI_FONT}`,
         radius: 12,
       }
     );
@@ -127,8 +128,8 @@ export class ProfileSection {
         () => this.pressDelete(),
         {
           bg: asking ? 'rgba(239, 71, 111, 0.75)' : 'rgba(255, 255, 255, 0.12)',
-          hoverBg: asking ? '#ef476f' : 'rgba(255, 255, 255, 0.25)',
-          font: '700 21px system-ui, sans-serif',
+          hoverBg: asking ? COLORS.danger : 'rgba(255, 255, 255, 0.25)',
+          font: `700 21px ${UI_FONT}`,
           radius: 12,
         }
       );
@@ -168,7 +169,7 @@ export class ProfileSection {
           hoverBg: 'rgba(255, 255, 255, 0.2)',
           border: isSelected ? p.color : 'rgba(145, 224, 255, 0.25)',
           active: isSelected,
-          font: '800 24px system-ui, sans-serif',
+          font: `800 24px ${UI_FONT}`,
           radius: 16,
         }
       );
@@ -182,8 +183,8 @@ export class ProfileSection {
     const style = {
       bg: 'rgba(56, 182, 255, 0.28)',
       hoverBg: 'rgba(56, 182, 255, 0.55)',
-      border: '#8ae9ff',
-      font: '800 26px system-ui, sans-serif',
+      border: COLORS.ice,
+      font: `800 26px ${UI_FONT}`,
       radius: 14,
     };
     this.panel.addButton('btn-page-prev', 58, y, 280, 44, '◀', () => this.turnPage(-1), style);
@@ -191,8 +192,8 @@ export class ProfileSection {
 
     const ctx = this.panel.getContext();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.white;
+    ctx.font = `800 24px ${UI_FONT}`;
     ctx.fillText(`${this.page + 1} / ${pages}`, 408, y + 23);
   }
 }

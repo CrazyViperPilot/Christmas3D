@@ -2,12 +2,6 @@ import * as THREE from 'three';
 import { mergeStaticMeshes } from './mergeStatic';
 import { Snowmen } from './Snowmen';
 
-export interface SpawnPoint {
-  position: THREE.Vector3;
-  facingAngle: number;
-  kind: 'igloo' | 'snowdrift' | 'snowman';
-}
-
 /** The first two stand in front, carry the real lights and hold the fairy lights. */
 export const LANTERN_POSITIONS: readonly THREE.Vector3[] = [
   new THREE.Vector3(-4.2, 0, -3.4),
@@ -18,12 +12,11 @@ export const LANTERN_POSITIONS: readonly THREE.Vector3[] = [
 
 /**
  * Interactive & decorative props ringing the clearing:
- * igloos (future goblin spawns), friendly snowmen (hiding spots),
+ * igloos, friendly snowmen (hiding spots),
  * snowdrifts, glowing North Pole lanterns, and candy-cane posts.
  */
 export class WorldProps {
   public readonly group: THREE.Group;
-  public readonly spawnPoints: SpawnPoint[] = [];
   public readonly hidingSpots: THREE.Vector3[] = [];
 
   private readonly lanternLights: THREE.PointLight[] = [];
@@ -97,18 +90,6 @@ export class WorldProps {
       igloo.add(portal);
 
       statics.add(igloo);
-
-      // Register goblin spawn point right in front of the entrance
-      const spawnWorld = new THREE.Vector3(0, 0, 2.65).applyAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        cfg.rotY
-      );
-      spawnWorld.add(cfg.pos);
-      this.spawnPoints.push({
-        position: spawnWorld,
-        facingAngle: cfg.rotY,
-        kind: 'igloo',
-      });
     }
   }
 
@@ -121,11 +102,6 @@ export class WorldProps {
 
     for (const cfg of configs) {
       this.hidingSpots.push(cfg.pos.clone());
-      this.spawnPoints.push({
-        position: cfg.pos.clone(),
-        facingAngle: cfg.rotY,
-        kind: 'snowman',
-      });
     }
     return new Snowmen(configs);
   }
@@ -183,12 +159,6 @@ export class WorldProps {
       mound.position.copy(d.pos);
       mound.receiveShadow = true;
       statics.add(mound);
-
-      this.spawnPoints.push({
-        position: new THREE.Vector3(d.pos.x, 0, d.pos.z + d.sz * 0.7),
-        facingAngle: Math.atan2(-d.pos.x, -d.pos.z),
-        kind: 'snowdrift',
-      });
     }
   }
 

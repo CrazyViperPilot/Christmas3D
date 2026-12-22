@@ -3,6 +3,7 @@ import type { RoundResult } from '../core/types';
 import { i18n } from '../i18n';
 import { awardText } from '../i18n/awards';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
+import { COLORS, UI_FONT } from './theme';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
 export interface RoundSummaryActions {
@@ -71,20 +72,20 @@ export class RoundSummaryUI {
 
     if (isNewPersonalBest) {
       drawRoundedRect(ctx, 330, 144, 620, 48, 24);
-      ctx.fillStyle = '#ffd166';
+      ctx.fillStyle = COLORS.gold;
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#071226';
-      ctx.font = '900 26px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = `900 26px ${UI_FONT}`;
       ctx.fillText(t.summaryNewRecord, 640, 169, 590);
     }
 
     const stats = [
-      { label: t.summaryPoints, value: `${result.score}`, color: '#ffd166' },
-      { label: t.summaryGifts, value: `${result.giftsSaved}`, color: '#6ef3d6' },
-      { label: t.summaryAccuracy, value: `${result.accuracyPercent}%`, color: '#8ae9ff' },
-      { label: t.summaryMaxCombo, value: `x${Math.max(1, result.maxCombo)}`, color: '#ff8fab' },
+      { label: t.summaryPoints, value: `${result.score}`, color: COLORS.gold },
+      { label: t.summaryGifts, value: `${result.giftsSaved}`, color: COLORS.mint },
+      { label: t.summaryAccuracy, value: `${result.accuracyPercent}%`, color: COLORS.ice },
+      { label: t.summaryMaxCombo, value: `x${Math.max(1, result.maxCombo)}`, color: COLORS.pink },
     ];
 
     for (let i = 0; i < stats.length; i++) {
@@ -101,12 +102,12 @@ export class RoundSummaryUI {
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#b9d4ee';
-      ctx.font = '700 22px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.soft;
+      ctx.font = `700 22px ${UI_FONT}`;
       ctx.fillText(stats[i].label, x + 145, y + 36, 260);
 
       ctx.fillStyle = stats[i].color;
-      ctx.font = '900 54px system-ui, sans-serif';
+      ctx.font = `900 54px ${UI_FONT}`;
       ctx.fillText(stats[i].value, x + 145, y + 86);
     }
 
@@ -116,13 +117,13 @@ export class RoundSummaryUI {
         ? 'rgba(46, 196, 182, 0.28)'
         : 'rgba(255, 107, 157, 0.18)';
       ctx.fill();
-      ctx.strokeStyle = teamGoalReachedNow ? '#6ef3d6' : '#ff8fab';
+      ctx.strokeStyle = teamGoalReachedNow ? COLORS.mint : COLORS.pink;
       ctx.lineWidth = 3;
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 25px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.white;
+      ctx.font = `800 25px ${UI_FONT}`;
       const bannerText = teamGoalReachedNow
         ? t.summaryTeamFull(team.giftsSaved, team.goal)
         : t.summaryTeamProgress(team.giftsSaved, team.goal);
@@ -134,7 +135,7 @@ export class RoundSummaryUI {
       ctx.fill();
       if (pct > 0) {
         drawRoundedRect(ctx, 96, 572, Math.max(20, 538 * pct), 20, 10);
-        ctx.fillStyle = '#6ef3d6';
+        ctx.fillStyle = COLORS.mint;
         ctx.fill();
       }
     }
@@ -148,8 +149,8 @@ export class RoundSummaryUI {
     ctx.stroke();
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.gold;
+    ctx.font = `800 26px ${UI_FONT}`;
     ctx.fillText(t.summaryLeaderboard(i18n.getDifficultyUpper(result.difficulty)), 957, 254, 480);
 
     const top = this.store.getHighscores(result.difficulty, 4);
@@ -165,13 +166,13 @@ export class RoundSummaryUI {
       ctx.fill();
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 25px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.white;
+      ctx.font = `800 25px ${UI_FONT}`;
       ctx.fillText(`${medals[i]} ${h.icon} ${h.playerName}`, 744, y + 4, 290);
 
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#ffd166';
-      ctx.font = '900 28px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.gold;
+      ctx.font = `900 28px ${UI_FONT}`;
       ctx.fillText(`${h.score}`, 1170, y + 4);
     }
 
@@ -187,11 +188,11 @@ export class RoundSummaryUI {
         t.summaryPassHeadset(nextPlayer.icon, nextPlayer.name),
         () => this.actions.onPassToNextPlayer(nextPlayer),
         {
-          bg: '#2ec4b6',
-          hoverBg: '#3fe0d0',
-          border: '#ffffff',
-          textColor: '#071226',
-          font: '900 28px system-ui, sans-serif',
+          bg: COLORS.teal,
+          hoverBg: COLORS.tealHover,
+          border: COLORS.white,
+          textColor: COLORS.ink,
+          font: `900 28px ${UI_FONT}`,
           radius: 20,
         }
       );
@@ -205,9 +206,9 @@ export class RoundSummaryUI {
         t.summaryReplayShort,
         () => this.actions.onReplaySamePlayer(),
         {
-          bg: '#ff5964',
-          hoverBg: '#ff7b54',
-          font: '800 28px system-ui, sans-serif',
+          bg: COLORS.red,
+          hoverBg: COLORS.redHover,
+          font: `800 28px ${UI_FONT}`,
           radius: 20,
         }
       );
@@ -223,7 +224,7 @@ export class RoundSummaryUI {
         {
           bg: 'rgba(255, 255, 255, 0.14)',
           hoverBg: 'rgba(255, 255, 255, 0.28)',
-          font: '800 27px system-ui, sans-serif',
+          font: `800 27px ${UI_FONT}`,
           radius: 20,
         }
       );
@@ -237,9 +238,9 @@ export class RoundSummaryUI {
         t.summaryReplayLong,
         () => this.actions.onReplaySamePlayer(),
         {
-          bg: '#ff5964',
-          hoverBg: '#ff7b54',
-          font: '900 30px system-ui, sans-serif',
+          bg: COLORS.red,
+          hoverBg: COLORS.redHover,
+          font: `900 30px ${UI_FONT}`,
           radius: 20,
         }
       );
@@ -254,7 +255,7 @@ export class RoundSummaryUI {
         {
           bg: 'rgba(255, 255, 255, 0.14)',
           hoverBg: 'rgba(255, 255, 255, 0.28)',
-          font: '800 28px system-ui, sans-serif',
+          font: `800 28px ${UI_FONT}`,
           radius: 20,
         }
       );

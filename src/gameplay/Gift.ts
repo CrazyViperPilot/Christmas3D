@@ -1,9 +1,22 @@
 import * as THREE from 'three';
 import { disposeOwned, mergeParts, sharedGeometry, sharedMaterial } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
+import type { FloorArea, PlayLayout } from './PlayLayout';
 
 export type GiftType = 'normal' | 'gold' | 'mega';
 export type GiftState = 'bouncing' | 'resting' | 'grabbed' | 'thrown' | 'saved';
+
+const GRAVITY = 11.5;
+const MAX_BOUNCES = 2;
+/** Slower impacts (m/s) end the bouncing. */
+const MIN_BOUNCE_SPEED = 1.35;
+/** Share of the speed that is left after a bounce. */
+const BOUNCE_UP = 0.44;
+const BOUNCE_ALONG = 0.62;
+/** Upward speed of the hop that brings a stray gift back into its area. */
+const RETURN_HOP_SPEED = 2.6;
+/** Below a real ceiling, gifts pop up less high. */
+const ROOM_POP = 0.75;
 
 export interface GiftVisualPalette {
   boxColor: number;
@@ -102,6 +115,7 @@ export class Gift {
   public readonly id: string;
   public readonly type: GiftType;
   public readonly palette: GiftVisualPalette;
+  /** Edge length before scaling. */
   public readonly size: number;
   public readonly group: THREE.Group;
   public readonly velocity = new THREE.Vector3();
@@ -111,6 +125,8 @@ export class Gift {
 
   private readonly meshGroup: THREE.Group;
   private readonly glowRing: THREE.Mesh;
+  private readonly scale: number;
+  private readonly area: FloorArea | null;
   private readonly spinAxis = new THREE.Vector3(0.4, 1, 0.3).normalize();
   private bounceCount = 0;
   private restPhase = Math.random() * Math.PI * 2;
@@ -121,7 +137,9 @@ export class Gift {
     type: GiftType,
     palette: GiftVisualPalette,
     spawnPos: THREE.Vector3,
-    initialVelocity: THREE.Vector3
+    initialVelocity: THREE.Vector3,
+    scale: number,
+    area: FloorArea | null
   ) {
     this.id = id;
     this.type = type;
@@ -131,7 +149,11 @@ export class Gift {
     this.group = new THREE.Group();
     this.group.name = `Gift_${id}`;
     this.group.position.copy(spawnPos);
+    this.group.scale.setScalar(scale);
+    this.scale = scale;
+    this.area = area;
     this.velocity.copy(initialVelocity);
+    this.steerIntoArea();
 
     const glow = type === 'gold' ? 0.45 : type === 'mega' ? 0.55 : 0.08;
     this.meshGroup = buildGiftMesh(palette.boxColor, palette.ribbonColor, this.size, glow);
@@ -168,28 +190,33 @@ export class Gift {
   }
 
   public update(dt: number, elapsed: number, particles: ParticleBurstPool): boolean {
-    this.age += dt;
-    const halfSize = this.size * 0.5;
+    // Starts anew after every catch, so a gift never vanishes right after the lasso held it
+    this.age = this.state === 'grabbed' ? 0 : this.age + dt;
+    const halfSize = this.size * this.scale * 0.5;
 
     if (this.state === 'bouncing' || this.state === 'thrown') {
-      this.velocity.y -= 11.5 * dt;
+      this.velocity.y -= GRAVITY * dt;
       this.group.position.addScaledVector(this.velocity, dt);
       this.meshGroup.rotateOnAxis(this.spinAxis, dt * 4.5);
 
       if (this.group.position.y <= halfSize) {
         this.group.position.y = halfSize;
-        if (Math.abs(this.velocity.y) > 1.35 && this.bounceCount < 2) {
-          this.velocity.y = -this.velocity.y * 0.44;
-          this.velocity.x *= 0.62;
-          this.velocity.z *= 0.62;
+        if (Math.abs(this.velocity.y) > MIN_BOUNCE_SPEED && this.bounceCount < MAX_BOUNCES) {
+          this.velocity.y = -this.velocity.y * BOUNCE_UP;
+          this.velocity.x *= BOUNCE_ALONG;
+          this.velocity.z *= BOUNCE_ALONG;
           this.bounceCount++;
+          this.steerIntoArea();
           particles.burst(this.group.position, this.type === 'gold' ? 'gold' : 'snow', 7);
+        } else if (this.isOutsideArea()) {
+          this.velocity.y = RETURN_HOP_SPEED;
+          this.steerIntoArea();
         } else {
           this.velocity.set(0, 0, 0);
           this.state = 'resting';
           this.meshGroup.rotation.set(0, this.meshGroup.rotation.y, 0);
           this.glowRing.visible = true;
-          this.glowRing.position.set(0, -halfSize + 0.025, 0);
+          this.glowRing.position.set(0, -this.size * 0.5 + 0.025, 0);
         }
       }
     } else if (this.state === 'resting') {
@@ -221,11 +248,45 @@ export class Gift {
 
     return this.state !== 'saved';
   }
+
+  /** Generous by a hand's width, so that rounding errors do not cause endless hops. */
+  private isOutsideArea(): boolean {
+    if (!this.area) return false;
+    const { x, z } = this.group.position;
+    const { minX, maxX, minZ, maxZ } = this.area;
+    return x < minX - 0.1 || x > maxX + 0.1 || z < minZ - 0.1 || z > maxZ + 0.1;
+  }
+
+  /** Bends the flight just as much as needed to come to rest inside the area. */
+  private steerIntoArea(): void {
+    if (!this.area) return;
+    const seconds = this.remainingTravelSeconds();
+    const { position } = this.group;
+    const { minX, maxX, minZ, maxZ } = this.area;
+    const restX = THREE.MathUtils.clamp(position.x + this.velocity.x * seconds, minX, maxX);
+    const restZ = THREE.MathUtils.clamp(position.z + this.velocity.z * seconds, minZ, maxZ);
+    this.velocity.x = (restX - position.x) / seconds;
+    this.velocity.z = (restZ - position.z) / seconds;
+  }
+
+  /** Time until rest, in which the slower hops after a bounce count for less. */
+  private remainingTravelSeconds(): number {
+    const height = Math.max(0, this.group.position.y - this.size * this.scale * 0.5);
+    let impact = Math.sqrt(this.velocity.y ** 2 + 2 * GRAVITY * height);
+    let seconds = (this.velocity.y + impact) / GRAVITY;
+    let pace = 1;
+    for (let i = this.bounceCount; i < MAX_BOUNCES && impact > MIN_BOUNCE_SPEED; i++) {
+      impact *= BOUNCE_UP;
+      pace *= BOUNCE_ALONG;
+      seconds += (pace * 2 * impact) / GRAVITY;
+    }
+    return seconds;
+  }
 }
 
 /**
  * Manages all dropped presents currently bouncing or sparkling in the clearing.
- * Ready for Paket 4's StarLasso to query & grab collectible gifts.
+ * StarLasso asks here for gifts it can grab.
  */
 export class GiftManager {
   public readonly group: THREE.Group;
@@ -233,11 +294,19 @@ export class GiftManager {
   private readonly particles: ParticleBurstPool;
   private readonly gifts: Gift[] = [];
   private nextId = 1;
+  private scale = 1;
+  private area: FloorArea | null = null;
 
   constructor(particles: ParticleBurstPool) {
     this.particles = particles;
     this.group = new THREE.Group();
     this.group.name = 'DroppedGifts';
+  }
+
+  /** Dropped gifts are as big as in the hands of the goblins and land inside the layout's area. */
+  public setLayout(layout: PlayLayout): void {
+    this.scale = layout.goblinScale;
+    this.area = layout.giftArea;
   }
 
   public spawnDroppedGift(
@@ -256,13 +325,16 @@ export class GiftManager {
       4.4 + Math.random() * 1.2,
       (toPlayerZ / dist) * pullSpeed + (Math.random() - 0.5) * 1.1
     );
+    if (this.area) initialVelocity.multiplyScalar(ROOM_POP);
 
     const gift = new Gift(
       `gift-${this.nextId++}`,
       type,
       palette,
       worldPos.clone(),
-      initialVelocity
+      initialVelocity,
+      this.scale,
+      this.area
     );
 
     this.gifts.push(gift);
