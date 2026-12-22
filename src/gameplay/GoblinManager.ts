@@ -53,12 +53,18 @@ export class GoblinManager {
     this.layout = layout;
   }
 
+  public getLayout(): PlayLayout {
+    return this.layout;
+  }
+
+  /** Factor for all walking speeds, from the difficulty. */
+  public getSpeed(): number {
+    return DIFFICULTIES[this.difficulty].goblinSpeedMultiplier;
+  }
+
   public setDifficulty(difficulty: DifficultyId): void {
     this.difficulty = difficulty;
   }
-
-  /** Without effect: the WaveDirector alone decides when goblins come. */
-  public setAutoSpawning: (enabled: boolean) => void = () => undefined;
 
   public getTotalGoblinsHit(): number {
     return this.totalGoblinsHit;
@@ -70,13 +76,8 @@ export class GoblinManager {
     return count;
   }
 
-  /** A way through the current layout; several goblins may share it. */
-  public createPath(kind: GoblinKind): GoblinPath {
-    const speed = DIFFICULTIES[this.difficulty].goblinSpeedMultiplier;
-    return createPath(kind, this.layout, speed, Math.random);
-  }
-
-  public spawnGoblin(kind: GoblinKind, isGolden = false, path = this.createPath(kind)): Goblin {
+  /** @param path instead of a random way through the current layout; several goblins may share it */
+  public spawnGoblin(kind: GoblinKind, isGolden = false, path?: GoblinPath): Goblin {
     const id = `goblin-${this.nextId++}`;
 
     const goblin = new Goblin(
@@ -84,8 +85,8 @@ export class GoblinManager {
         id,
         kind,
         isGolden,
-        difficulty: this.difficulty,
-        path,
+        speed: this.getSpeed(),
+        path: path ?? createPath(kind, this.layout, this.getSpeed(), Math.random),
         fullScale: this.layout.goblinScale,
       },
       {

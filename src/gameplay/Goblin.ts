@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DIFFICULTIES, DifficultyId } from '../core/Config';
 import { GiftVisualPalette, pickGiftPalette } from './Gift';
 import type { GoblinMood } from './goblinFaceParts';
 import { GoblinFace, wrapAngle } from './GoblinFace';
+import { GoblinGait } from './GoblinGait';
 import type { GoblinKind, GoblinPath, PathSample } from './goblinPaths';
 import { buildGoblinVisual, type GoblinVisual } from './goblinVisual';
 import { ParticleBurstPool } from './ParticleBurstPool';
@@ -12,16 +12,20 @@ export { GoblinManager } from './GoblinManager';
 export type { GoblinMood } from './goblinFaceParts';
 export type { GoblinKind } from './goblinPaths';
 
-/** An escaped goblin first waves and then leaves on the rest of its path. */
-type GoblinState = 'active' | 'waving' | 'leaving' | 'tumbling' | 'done';
+/** An escaped goblin first waves and then leaves on the rest of its path, or flees if a snowball hits it. */
+type GoblinState = 'active' | 'waving' | 'leaving' | 'fleeing' | 'tumbling' | 'done';
 
-/** Faster than this (m/s), a peeker is running and no longer just teasing. */
-const PEEKER_RUN_SPEED = 2;
-/** Sideways speed (m/s) from which a peeker leans into its move. */
-const PEEKER_LEAN_SPEED = 1;
+/** Small goblins get a more generous target than their size, so they stay easy to hit. */
+const MIN_HIT_SCALE = 0.75;
+/** Below this size a goblin is still inside its portal. */
+const MIN_TARGET_SCALE = 0.1;
 
 const SURPRISE_SECONDS = 0.6;
 const WAVE_SECONDS = 0.8;
+/** Two hops backwards, for a goblin that was hit while it waved. */
+const FLEE_SECONDS = 0.9;
+const FLEE_HOPS = 2;
+const FLEE_SPEED = 1.1;
 
 /** A hit goblin flips over once, plops down on its bottom, sits there dizzy and goes up in snow. */
 const FLIP_SECONDS = 0.8;
@@ -39,8 +43,9 @@ interface GoblinSpawnConfig {
   id: string;
   kind: GoblinKind;
   isGolden: boolean;
-  difficulty: DifficultyId;
   path: GoblinPath;
+  /** Speed factor of the difficulty; the feet keep up with it. */
+  speed: number;
   /** Size while walking about; paths may be smaller at their ends. */
   fullScale: number;
 }
@@ -67,6 +72,7 @@ export class Goblin {
   private readonly bodyPivot: THREE.Group;
   private readonly visual: GoblinVisual;
   private readonly face: GoblinFace;
+  private readonly gait: GoblinGait;
   private readonly path: GoblinPath;
   private readonly pathSample: PathSample;
   /** Path age of the last moment in full size: there an escaping goblin stops to wave. */
@@ -78,10 +84,6 @@ export class Goblin {
   /** Seconds in the current state; only counted after the active part. */
   private stateAge = 0;
   private surpriseRemaining = 0;
-  private readonly speedMul: number;
-  private trailTimer = 0;
-  private peekLean = 0;
-  private peekLeanTarget = 0;
   private readonly tumbleVelocity = new THREE.Vector3();
 
   private readonly tmpVec = new THREE.Vector3();
@@ -90,7 +92,6 @@ export class Goblin {
     this.id = cfg.id;
     this.kind = cfg.kind;
     this.isGolden = cfg.isGolden;
-    this.speedMul = DIFFICULTIES[cfg.difficulty].goblinSpeedMultiplier;
     this.callbacks = callbacks;
     this.giftPalette = pickGiftPalette(cfg.isGolden ? 'gold' : 'normal');
 
@@ -101,6 +102,7 @@ export class Goblin {
     this.group.add(this.bodyPivot);
     this.visual = buildGoblinVisual(this.bodyPivot, cfg.kind, cfg.isGolden, this.giftPalette);
     this.face = new GoblinFace(this.visual);
+    this.gait = new GoblinGait(cfg.kind, cfg.isGolden, cfg.speed, this.bodyPivot, this.visual);
 
     this.path = cfg.path;
     this.pathSample = { position: this.group.position, rotationY: 0, scale: 1 };
@@ -109,14 +111,15 @@ export class Goblin {
 
     this.aimTarget = {
       id: this.id,
-      hitRadius: cfg.kind === 'sledder' ? 0.68 : 0.62,
-      isActive: () => this.state === 'active',
+      hitRadius: (cfg.kind === 'sledder' ? 0.68 : 0.62) * Math.max(MIN_HIT_SCALE, cfg.fullScale),
+      isActive: () => this.stopsSnowballs() && this.group.scale.x > MIN_TARGET_SCALE,
       getWorldCenter: (target: THREE.Vector3) => {
         target.set(0, 0.85, 0);
         return this.group.localToWorld(target);
       },
       onHit: (hitPoint: THREE.Vector3) => {
-        this.triggerHit(hitPoint);
+        if (this.state === 'active') this.triggerHit(hitPoint);
+        else this.shoo();
       },
     };
   }
@@ -176,6 +179,7 @@ export class Goblin {
     this.face.update(dt, elapsed, this.group);
 
     if (this.state === 'tumbling') return this.updateTumbling(dt, particles);
+    if (this.state === 'fleeing') return this.updateFleeing(dt, particles);
     if (this.state !== 'active') return this.updateFarewell(dt, particles);
 
     this.updateSurprise(dt);
@@ -191,14 +195,20 @@ export class Goblin {
 
     const before = this.tmpVec.copy(this.group.position);
     this.followPath();
-    if (this.kind === 'runner') {
-      this.animateRunner(elapsed);
-    } else if (this.kind === 'sledder') {
-      this.animateSledder(dt, elapsed, particles);
-    } else {
-      this.animatePeeker(dt, elapsed, before.subVectors(this.group.position, before));
-    }
+    const moved = before.subVectors(this.group.position, before);
+    this.gait.update(dt, elapsed, this.group, moved, particles);
     return true;
+  }
+
+  /** Escaped goblins are worth nothing, but a snowball must not fly through them. */
+  private stopsSnowballs(): boolean {
+    return this.state !== 'tumbling' && this.state !== 'done';
+  }
+
+  /** Hit after its escape: it gets a fright and hops away, gift and all. */
+  private shoo(): void {
+    this.setMood('surprised');
+    if (this.state === 'waving') this.enter('fleeing');
   }
 
   private enter(state: GoblinState): void {
@@ -242,7 +252,30 @@ export class Goblin {
       this.group.rotation.y = facing;
       return true;
     }
-    particles.burst(this.group.position, this.isGolden ? 'gold' : 'snow', 10);
+    return this.vanish(particles, 'snow', 10);
+  }
+
+  private updateFleeing(dt: number, particles: ParticleBurstPool): boolean {
+    const { position, scale } = this.group;
+    const back = (FLEE_SPEED * scale.y * dt) / Math.max(0.1, Math.hypot(position.x, position.z));
+    position.x += position.x * back;
+    position.z += position.z * back;
+
+    const progress = Math.min(1, this.stateAge / FLEE_SECONDS);
+    const hop = Math.abs(Math.sin(progress * FLEE_HOPS * Math.PI));
+    this.bodyPivot.position.set(0, hop * 0.4, 0);
+    this.bodyPivot.rotation.set(0, 0, 0);
+    const size = Math.min(1, (FLEE_SECONDS - this.stateAge) / POOF_SECONDS);
+    this.bodyPivot.scale.setScalar(Math.max(0.05, size)).multiply(this.tmpVec.set(1, 0.9 + hop * 0.2, 1));
+    // Both hands back to the precious gift
+    this.visual.wavingArm.rotation.z = 0;
+    this.visual.carriedGiftGroup.rotation.z = 0;
+
+    return progress < 1 || this.vanish(particles, 'snow', 10);
+  }
+
+  private vanish(particles: ParticleBurstPool, preset: 'snow' | 'hit', count: number): false {
+    particles.burst(this.group.position, this.isGolden ? 'gold' : preset, count);
     this.enter('done');
     return false;
   }
@@ -263,10 +296,7 @@ export class Goblin {
     }
     this.sitDizzy(this.stateAge - FLIP_SECONDS);
 
-    if (this.stateAge < TUMBLE_SECONDS) return true;
-    particles.burst(this.group.position, this.isGolden ? 'gold' : 'hit', 14);
-    this.enter('done');
-    return false;
+    return this.stateAge < TUMBLE_SECONDS || this.vanish(particles, 'hit', 14);
   }
 
   private sitDizzy(seconds: number): void {
@@ -299,45 +329,5 @@ export class Goblin {
       if (this.pathSample.scale >= fullScale * 0.98) last = age;
     }
     return Infinity;
-  }
-
-  /** Bouncy cartoon waddle. */
-  private animateRunner(elapsed: number): void {
-    const stride = elapsed * 13 * this.speedMul;
-    this.bodyPivot.position.y = Math.abs(Math.sin(stride)) * 0.14;
-    this.bodyPivot.rotation.z = Math.sin(stride) * 0.12;
-    const [left, right] = this.visual.feet;
-    left.position.z = Math.sin(stride) * 0.12;
-    right.position.z = -Math.sin(stride) * 0.12;
-  }
-
-  private animateSledder(dt: number, elapsed: number, particles: ParticleBurstPool): void {
-    // Fun lean into the slalom curve: the more the tray turns away from straight across, the more
-    this.bodyPivot.rotation.z = Math.cos(this.pathSample.rotationY) * -0.62;
-    this.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 16)) * 0.04;
-
-    // Little snow trail puffs behind the baking tray
-    this.trailTimer += dt;
-    if (this.trailTimer >= 0.22) {
-      this.trailTimer = 0;
-      const tailPos = this.tmpVec.copy(this.group.position);
-      tailPos.y = 0.14;
-      particles.burst(tailPos, this.isGolden ? 'gold' : 'snow', 3);
-    }
-  }
-
-  private animatePeeker(dt: number, elapsed: number, moved: THREE.Vector3): void {
-    if (dt <= 0) return;
-    const facing = this.pathSample.rotationY;
-    const sideways = (moved.x * Math.cos(facing) - moved.z * Math.sin(facing)) / dt;
-    if (Math.abs(sideways) > PEEKER_LEAN_SPEED) this.peekLeanTarget = Math.sign(sideways) * 0.18;
-    this.peekLean = THREE.MathUtils.lerp(this.peekLean, this.peekLeanTarget, Math.min(1, dt * 8));
-
-    // Cheeky leaning wiggle while waving the gift!
-    this.bodyPivot.rotation.z = this.peekLean + Math.sin(elapsed * 8) * 0.08;
-    const running = moved.length() / dt > PEEKER_RUN_SPEED;
-    this.bodyPivot.position.y = running
-      ? Math.abs(Math.sin(elapsed * 14)) * 0.12
-      : Math.abs(Math.sin(elapsed * 6)) * 0.08;
   }
 }

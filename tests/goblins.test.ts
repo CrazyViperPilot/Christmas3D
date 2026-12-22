@@ -6,6 +6,7 @@ import { GoblinManager, type Goblin, type GoblinKind } from '../src/gameplay/Gob
 import type { GoblinPath } from '../src/gameplay/goblinPaths';
 import { ParticleBurstPool } from '../src/gameplay/ParticleBurstPool';
 import { createWinterLayout, type PlayLayout } from '../src/gameplay/PlayLayout';
+import { ScoreManager } from '../src/gameplay/ScoreManager';
 import { SnowballLauncher } from '../src/gameplay/SnowballLauncher';
 import type { InputManager } from '../src/input/InputManager';
 
@@ -41,6 +42,8 @@ function createClearing() {
   bus.on('goblin:escaped', escaped);
   let elapsed = 0;
   return {
+    bus,
+    gifts,
     goblins,
     escaped,
     step(seconds: number, eachStep?: () => void) {
@@ -50,6 +53,11 @@ function createClearing() {
         goblins.update(STEP, elapsed);
         eachStep?.();
       }
+    },
+    snowballs(): number {
+      let count = 0;
+      launcher.forEachSnowball(() => count++);
+      return count;
     },
     /** Throws so that the ball flies past the middle of the goblin with this much space in between. */
     throwPast(goblin: Goblin, distance: number) {
@@ -202,7 +210,43 @@ describe('Entkommen', () => {
     expect(escaped).not.toHaveBeenCalled();
   });
 
-  it('wer entkommen ist, zählt nicht mehr mit und ist nicht mehr zu treffen', () => {
+  it.each([
+    ['Winterlichtung', null],
+    ['Wohnzimmer', room],
+  ] as const)('%s: am winkenden Kobold zerplatzt der Ball, er erschrickt und hüpft weg', (_name, layout) => {
+    const { bus, gifts, goblins, escaped, step, throwPast, snowballs } = createClearing();
+    if (layout) goblins.setLayout(layout);
+    const score = new ScoreManager(bus);
+    const hit = vi.fn();
+    bus.on('goblin:hit', hit);
+    const combo = vi.fn();
+    bus.on('combo:changed', combo);
+
+    const goblin = goblins.spawnGoblin('runner');
+    let waiting = 0;
+    while (goblin.getMood() !== 'laughing' && waiting++ < 1000) step(STEP);
+    const spot = goblin.group.position.clone();
+    throwPast(goblin, 0);
+    expect(snowballs()).toBe(1);
+    step(0.3);
+    expect(snowballs()).toBe(0);
+    expect(goblin.getMood()).toBe('surprised');
+    expect(goblin.isDone()).toBe(false);
+    step(0.5);
+    expect(goblin.group.position.distanceTo(spot)).toBeGreaterThan(layout ? 0.2 : 0.35);
+    expect(goblin.group.position.distanceTo(spot)).toBeLessThan(1.1);
+    step(0.6);
+    expect(goblin.isDone()).toBe(true);
+
+    expect(escaped).toHaveBeenCalledTimes(1);
+    expect(hit).not.toHaveBeenCalled();
+    expect(combo).not.toHaveBeenCalled();
+    expect(gifts.getActiveCount()).toBe(0);
+    expect(score.getScore()).toBe(0);
+    expect(score.buildRoundResult()).toMatchObject({ shotsFired: 1, accuracyPercent: 0, goblinsHit: 0 });
+  });
+
+  it('wer entkommen ist, zählt nicht mehr mit und bringt nichts mehr', () => {
     const { goblins, step } = createClearing();
     const goblin = goblins.spawnGoblin('runner');
     let checked = false;
