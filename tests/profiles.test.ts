@@ -227,3 +227,11 @@ describe('MainMenuUI', () => {
     expect(has('btn-delete-player')).toBe(false);
   });
 });
+
+describe('Texte', () => {
+  it.each(['de', 'pl'] as const)('kommen ohne Fachjargon aus (%s)', (lang) => {
+    i18n.setLanguage(lang);
+    const texts = Object.values(i18n.t).filter((text) => typeof text === 'string');
+    expect(texts.filter((text) => /HTTPS|Mixed Reality|WebXR|Pass-and-Play/i.test(text))).toEqual([]);
+  });
+});

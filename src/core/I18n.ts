@@ -166,14 +166,12 @@ const DE: Translations = {
   btnAddPlayer: '+ Hinzufügen',
   btnVRReady: 'In VR starten (Winterlichtung)',
   btnVRUnavailable: 'VR nur auf Meta Quest 3 verfügbar',
-  btnARReady: 'Im Wohnzimmer starten (Mixed Reality)',
-  btnARUnavailable: 'Mixed Reality nur auf Meta Quest 3 verfügbar',
-  btnDesktopMenu: 'Im Browser öffnen (3D-Menü)',
+  btnARReady: 'Im Wohnzimmer starten',
+  btnARUnavailable: 'Wohnzimmer-Modus nur auf Meta Quest 3 verfügbar',
+  btnDesktopMenu: "Los geht's!",
   btnHudVR: 'In VR starten',
-  xrStatusReady:
-    'Meta Quest 3 bereit! Wähle die verschneite Winterlichtung (VR) oder den Wohnzimmer-Modus (Mixed Reality).',
-  xrStatusDesktop:
-    'Tipp: Öffne diese Seite per HTTPS im Meta-Quest-Browser für VR & Mixed Reality – oder spiele direkt hier im Browser.',
+  xrStatusReady: 'Brille bereit! Spielst du auf der Winterlichtung oder im Wohnzimmer?',
+  xrStatusDesktop: 'Mit der Quest-Brille wird es noch schöner!',
   defaultPlayerPrefix: 'Spielerin',
 
   hudMainMenu: '3D-Hauptmenü',
@@ -309,14 +307,12 @@ const PL: Translations = {
   btnAddPlayer: '+ Dodaj',
   btnVRReady: 'Uruchom w VR (Zimowa polana)',
   btnVRUnavailable: 'VR dostępne tylko na Meta Quest 3',
-  btnARReady: 'Uruchom w salonie (Mixed Reality)',
-  btnARUnavailable: 'Mixed Reality tylko na Meta Quest 3',
-  btnDesktopMenu: 'Otwórz w przeglądarce (Menu 3D)',
+  btnARReady: 'Uruchom w salonie',
+  btnARUnavailable: 'Tryb w salonie tylko na Meta Quest 3',
+  btnDesktopMenu: 'Zaczynamy!',
   btnHudVR: 'Uruchom w VR',
-  xrStatusReady:
-    'Meta Quest 3 gotowe! Wybierz zimową polanę (VR) albo tryb w salonie (Mixed Reality).',
-  xrStatusDesktop:
-    'Wskazówka: Otwórz tę stronę przez HTTPS w przeglądarce Meta Quest dla VR i Mixed Reality – albo zagraj tutaj.',
+  xrStatusReady: 'Gogle gotowe! Grasz na zimowej polanie czy w salonie?',
+  xrStatusDesktop: 'W goglach Quest jest jeszcze fajniej!',
   defaultPlayerPrefix: 'Graczka',
 
   hudMainMenu: 'Menu główne 3D',
