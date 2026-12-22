@@ -1,9 +1,17 @@
 import * as THREE from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Engine } from '../src/core/Engine';
+import { EventBus } from '../src/core/EventBus';
 import type { GameState } from '../src/core/StateMachine';
+import { dropHeldGift } from '../src/features/pause/dropHeldGift';
 import { PauseLogic } from '../src/features/pause/PauseLogic';
+import { GiftManager, pickGiftPalette } from '../src/gameplay/Gift';
+import { ParticleBurstPool } from '../src/gameplay/ParticleBurstPool';
+import { StarLasso } from '../src/gameplay/StarLasso';
+import { InputManager } from '../src/input/InputManager';
 import { XRControllers } from '../src/input/XRControllers';
 import { VRPanel } from '../src/ui/VRPanel';
+import { Sleigh } from '../src/world/Sleigh';
 
 function createLogic(state: GameState = 'PLAYING') {
   const onChange = vi.fn();
@@ -82,7 +90,7 @@ function createControllers() {
   const ignore = () => undefined;
   const controllers = new XRControllers(renderer, new THREE.Group(), {
     onFireLauncher: ignore,
-    onLassoStart: ignore,
+    onLassoStart: () => false,
     onLassoEnd: ignore,
     onRolesChanged: ignore,
   });
@@ -145,6 +153,175 @@ describe('Pausentaste am Controller', () => {
     slots[1].dispatchEvent({ type: 'connected', data: { handedness: 'right' } } as never);
     controllers.pollPauseButton();
     expect(onPause).not.toHaveBeenCalled();
+  });
+});
+
+/** Real input layer; slot 0 is the left (lasso) hand, slot 1 the right (launcher) hand. */
+function createTools(inXR = true) {
+  const scene = new THREE.Scene();
+  const slots = [new THREE.Group(), new THREE.Group()];
+  const grips = [new THREE.Group(), new THREE.Group()];
+  const bus = new EventBus();
+  const engine = {
+    renderer: {
+      xr: { getController: (i: number) => slots[i], getControllerGrip: (i: number) => grips[i] },
+    },
+    playerRig: new THREE.Group(),
+    canvas: document.createElement('canvas'),
+    camera: new THREE.PerspectiveCamera(),
+    isInXR: () => inXR,
+  } as unknown as Engine;
+  const input = new InputManager(engine, bus);
+  connectGamepad(slots[0], 'left');
+  connectGamepad(slots[1], 'right');
+  slots[0].position.set(-0.3, 1.2, -0.4);
+
+  const calls: string[] = [];
+  input.onFire(() => calls.push('fire'));
+  input.onLassoStart(() => calls.push('start'));
+  input.onLassoEnd(() => calls.push('end'));
+  input.onLassoCancel(() => calls.push('cancel'));
+  const send = (slot: number, ...types: string[]) =>
+    types.forEach((type) => slots[slot].dispatchEvent({ type } as never));
+  return { scene, bus, input, calls, lassoHand: send.bind(null, 0), launcherHand: send.bind(null, 1) };
+}
+
+describe('Werkzeuge in der Pause', () => {
+  it('Schuss und Lasso ruhen, die Tafel lässt sich trotzdem anklicken', () => {
+    const { input, calls, lassoHand, launcherHand } = createTools();
+    input.setToolsLocked(true);
+    launcherHand('selectstart', 'selectend');
+    lassoHand('squeezestart', 'squeezeend', 'selectstart', 'selectend');
+    expect(calls).toEqual([]);
+
+    const click = vi.fn(() => true);
+    input.setUIClickInterceptor(click);
+    launcherHand('selectstart');
+    lassoHand('selectstart');
+    expect(click).toHaveBeenCalledTimes(2);
+
+    input.setToolsLocked(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('in der Pause losgelassen: Das Lasso wird beim Weiterspielen genau einmal abgebrochen', () => {
+    const { input, calls, lassoHand } = createTools();
+    lassoHand('squeezestart');
+    input.setToolsLocked(true);
+    lassoHand('squeezeend');
+    expect(calls).toEqual(['start']);
+    input.setToolsLocked(false);
+    input.setToolsLocked(true);
+    input.setToolsLocked(false);
+    expect(calls).toEqual(['start', 'cancel']);
+  });
+
+  it('durchgehend gehalten: Das Loslassen nach der Pause zählt wie immer', () => {
+    const { input, calls, lassoHand } = createTools();
+    lassoHand('squeezestart');
+    input.setToolsLocked(true);
+    input.setToolsLocked(false);
+    lassoHand('squeezeend');
+    expect(calls).toEqual(['start', 'end']);
+  });
+
+  it('auch ein Verbindungsabbruch in der Pause bricht das Lasso erst danach ab', () => {
+    const { input, calls, lassoHand } = createTools();
+    lassoHand('squeezestart');
+    input.setToolsLocked(true);
+    lassoHand('disconnected');
+    expect(calls).toEqual(['start']);
+    input.setToolsLocked(false);
+    expect(calls).toEqual(['start', 'cancel']);
+  });
+
+  it('„Weiter“ mit der Lasso-Hand wirft nichts, der gehaltene Griff bleibt gültig', () => {
+    const { input, calls, lassoHand } = createTools();
+    lassoHand('squeezestart');
+    input.setToolsLocked(true);
+    input.setUIClickInterceptor(() => {
+      input.setToolsLocked(false);
+      input.setUIClickInterceptor(null);
+      return true;
+    });
+    lassoHand('selectstart', 'selectend');
+    expect(calls).toEqual(['start']);
+    lassoHand('squeezeend');
+    expect(calls).toEqual(['start', 'end']);
+  });
+
+  it('ein Klick auf „andere Hand“ verschluckt später kein Loslassen', () => {
+    const { input, calls, lassoHand, launcherHand } = createTools();
+    input.setUIClickInterceptor(() => {
+      input.toggleHandedness();
+      return true;
+    });
+    lassoHand('selectstart', 'selectend');
+    input.setUIClickInterceptor(null);
+    expect(calls).toEqual([]);
+    launcherHand('selectstart', 'selectend');
+    input.toggleHandedness();
+    lassoHand('selectstart', 'selectend');
+    expect(calls).toEqual(['start', 'end', 'start', 'end']);
+  });
+
+  describe('am PC', () => {
+    const key = (type: 'keydown' | 'keyup') =>
+      window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE' }));
+    let current: InputManager;
+    afterEach(() => current.setDesktopEnabled(false));
+
+    it('Taste E in der Pause losgelassen: abgebrochen statt geworfen', () => {
+      const { input, calls } = createTools(false);
+      current = input;
+      input.setDesktopEnabled(true);
+      key('keydown');
+      input.setToolsLocked(true);
+      key('keyup');
+      input.setToolsLocked(false);
+      expect(calls).toEqual(['start', 'cancel']);
+    });
+  });
+
+  it('ein lange gehaltenes Geschenk fällt sanft in den Schnee und ist wieder zu fangen', () => {
+    const { scene, bus, input, lassoHand } = createTools();
+    const particles = new ParticleBurstPool(scene);
+    const gifts = new GiftManager(particles);
+    const lasso = new StarLasso(scene, bus, input, gifts, new Sleigh(), particles);
+    input.onLassoCancel(() => dropHeldGift(lasso, gifts));
+    const saved = vi.fn();
+    bus.on('gift:saved', saved);
+    let elapsed = 0;
+    const play = (seconds: number) => {
+      for (let i = 0; i < seconds * 20; i++) {
+        elapsed += 0.05;
+        lasso.update(0.05, elapsed);
+        gifts.update(0.05, elapsed);
+      }
+    };
+
+    const gift = gifts.spawnDroppedGift(
+      'normal',
+      pickGiftPalette('normal'),
+      new THREE.Vector3(0, 0.5, -4)
+    );
+    lassoHand('squeezestart');
+    play(30);
+    input.setToolsLocked(true);
+    lassoHand('squeezeend');
+    expect(gift.state).toBe('grabbed');
+
+    input.setToolsLocked(false);
+    play(3);
+    expect(gift.state).toBe('resting');
+    expect(gifts.getActiveCount()).toBe(1);
+
+    lassoHand('squeezestart');
+    play(1);
+    expect(gift.state).toBe('grabbed');
+    lassoHand('squeezeend');
+    play(2);
+    expect(saved).toHaveBeenCalledOnce();
   });
 });
 

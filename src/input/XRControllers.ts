@@ -22,6 +22,9 @@ interface TrackedController {
   handedness: Handedness | null;
   triggerHeld: boolean;
   squeezeHeld: boolean;
+  /** The current press was used up, so its release means nothing to the lasso. */
+  triggerConsumed: boolean;
+  squeezeConsumed: boolean;
   pauseHeld: boolean;
   laserLine: THREE.Line;
   mittenGroup: THREE.Group;
@@ -29,7 +32,8 @@ interface TrackedController {
 
 export interface XRControllerCallbacks {
   onFireLauncher: (origin: THREE.Vector3, direction: THREE.Vector3) => void;
-  onLassoStart: () => void;
+  /** Returns true if the press was used up, for example by a panel; its release is not reported then. */
+  onLassoStart: () => boolean;
   onLassoEnd: () => void;
   /** Controllers (dis)connected or the main hand changed: hand tools may belong elsewhere now. */
   onRolesChanged: () => void;
@@ -81,6 +85,8 @@ export class XRControllers {
         handedness: null,
         triggerHeld: false,
         squeezeHeld: false,
+        triggerConsumed: false,
+        squeezeConsumed: false,
         pauseHeld: false,
         laserLine,
         mittenGroup,
@@ -98,7 +104,9 @@ export class XRControllers {
 
       raySpace.addEventListener('disconnected', () => {
         // No release event will follow, so let go of the lasso here.
-        const isHeld = tracked.triggerHeld || tracked.squeezeHeld;
+        const isHeld =
+          (tracked.triggerHeld && !tracked.triggerConsumed) ||
+          (tracked.squeezeHeld && !tracked.squeezeConsumed);
         if (isHeld && this.getRoleForController(tracked) === 'lasso') {
           this.callbacks.onLassoEnd();
         }
@@ -111,33 +119,35 @@ export class XRControllers {
 
       raySpace.addEventListener('selectstart', () => {
         tracked.triggerHeld = true;
+        tracked.triggerConsumed = false;
         const role = this.getRoleForController(tracked);
         if (role === 'launcher') {
           const pose = this.getRayPose(tracked);
           this.callbacks.onFireLauncher(pose.origin, pose.direction);
         } else {
-          this.callbacks.onLassoStart();
+          tracked.triggerConsumed = this.callbacks.onLassoStart();
         }
       });
 
       raySpace.addEventListener('selectend', () => {
         tracked.triggerHeld = false;
         const role = this.getRoleForController(tracked);
-        if (role === 'lasso') {
+        if (role === 'lasso' && !tracked.triggerConsumed) {
           this.callbacks.onLassoEnd();
         }
       });
 
       raySpace.addEventListener('squeezestart', () => {
         tracked.squeezeHeld = true;
+        tracked.squeezeConsumed = false;
         if (this.getRoleForController(tracked) === 'lasso') {
-          this.callbacks.onLassoStart();
+          tracked.squeezeConsumed = this.callbacks.onLassoStart();
         }
       });
 
       raySpace.addEventListener('squeezeend', () => {
         tracked.squeezeHeld = false;
-        if (this.getRoleForController(tracked) === 'lasso') {
+        if (this.getRoleForController(tracked) === 'lasso' && !tracked.squeezeConsumed) {
           this.callbacks.onLassoEnd();
         }
       });
