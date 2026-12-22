@@ -170,9 +170,10 @@ export class WinterWorld {
     // Glowing full winter moon
     const moon = new THREE.Mesh(
       new THREE.SphereGeometry(3.4, 20, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff8de })
+      new THREE.MeshBasicMaterial({ color: 0xfff8de, fog: false })
     );
-    moon.position.set(-22, 30, -56);
+    // Beside the big Christmas tree, so its star does not cover the moon
+    moon.position.set(-12, 31, -56);
     this.group.add(moon);
 
     const moonHalo = new THREE.Mesh(
@@ -182,6 +183,7 @@ export class WinterWorld {
         transparent: true,
         opacity: 0.16,
         depthWrite: false,
+        fog: false,
       })
     );
     moonHalo.position.copy(moon.position);
@@ -207,6 +209,7 @@ export class WinterWorld {
       transparent: true,
       opacity: 0.85,
       sizeAttenuation: true,
+      fog: false,
     });
     const stars = new THREE.Points(starGeo, starMat);
     this.group.add(stars);
