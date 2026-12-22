@@ -26,6 +26,9 @@ function onScreen(page: Page, name: string, local: [number, number, number]) {
   );
 }
 
+/** A panel that has just opened ignores clicks for half a second. */
+const waitForButtons = (page: Page): Promise<void> => advance(page, 0.6);
+
 const nameOfGift = (page: Page): Promise<string> =>
   page.evaluate(() => window.__game!.gifts.group.children[0].name);
 
@@ -71,7 +74,7 @@ test('Überspringen mit einem Klick auf das Schild', async ({ page }) => {
   await openGame(page, { introduction: true });
   await enterDesktop(page);
   await page.evaluate(() => window.__game!.startRound());
-  await advance(page, 0.1);
+  await waitForButtons(page);
   const button = await onScreen(page, 'TutorialSign', [-0.39, -0.4, 0]);
   await page.mouse.click(button.x, button.y);
   expect(await state(page)).toBe('PLAYING');
@@ -80,7 +83,7 @@ test('Überspringen mit einem Klick auf das Schild', async ({ page }) => {
 test('Üben aus dem Menü, ESC führt zurück und räumt auf', async ({ page }) => {
   await openGame(page);
   await enterDesktop(page);
-  await advance(page, 0.1);
+  await waitForButtons(page);
   // The left place next to the start button
   const practise = await onScreen(page, 'MainMenuVRPanel', [-0.88, -0.55, 0]);
   await page.mouse.click(practise.x, practise.y);
