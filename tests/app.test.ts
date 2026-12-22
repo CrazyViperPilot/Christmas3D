@@ -41,13 +41,14 @@ describe('Bildschirme', () => {
   });
 
   it('gibt Tafeln ohne Schusssperre trotzdem ihre Klicks', () => {
-    const { ctx } = createTestGame();
+    const { ctx, step } = createTestGame();
     const sign = newPanel();
     const onClick = vi.fn();
     sign.setRenderer(() => sign.addButton('all', 0, 0, 1280, 768, 'x', onClick, { bg: '#000' }));
     sign.group.position.set(0, 0, -2);
     ctx.screens.registerPanel(sign, { blocksShots: false });
     ctx.screens.show(sign);
+    step(0.55);
     const ray = { origin: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, -1) };
     expect(click(ctx, ray)).toBe(true);
     expect(onClick).toHaveBeenCalledOnce();
