@@ -1,5 +1,4 @@
-import type { RoundResult } from '../../gameplay/ScoreManager';
-import type { PlayerProfile, StickerId } from '../../persistence/ProfileStore';
+import type { PlayerProfile, RoundResult, StickerId } from '../../core/types';
 
 /** What is known right after a round was recorded; `player` already includes that round. */
 export interface StickerInput {

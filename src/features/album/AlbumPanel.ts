@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PlayerProfile, StickerId } from '../../persistence/ProfileStore';
+import type { PlayerProfile, StickerId } from '../../core/types';
 import { drawRoundedRect, VRPanel } from '../../ui/VRPanel';
 import { createSilhouette, createStickerArt } from './stickerArt';
 import { Sticker, STICKERS } from './stickers';

@@ -3,6 +3,8 @@ import { WORLD_CONFIG } from './Config';
 import { EventBus } from './EventBus';
 
 export type UpdateCallback = (dt: number, elapsed: number) => void;
+/** `gameplay` stands still while the game is paused, `always` keeps running. */
+export type UpdateGroup = 'always' | 'gameplay';
 
 const DESKTOP_FOV = 70;
 
@@ -14,11 +16,14 @@ export class Engine {
   public readonly playerRig: THREE.Group;
   public readonly bus: EventBus;
 
-  private readonly updatables: UpdateCallback[] = [];
+  private readonly updatables: { cb: UpdateCallback; group: UpdateGroup }[] = [];
   private currentSession: XRSession | null = null;
   /** True between `xr:session-start` and `xr:session-end`; a failed start emits neither. */
   private sessionAnnounced = false;
   private elapsed = 0;
+  /** Own clock, so that nothing jumps ahead after a pause. */
+  private gameplayElapsed = 0;
+  private gameplayPaused = false;
   private lastTimestamp = 0;
 
   constructor(canvas: HTMLCanvasElement, bus: EventBus) {
@@ -72,8 +77,27 @@ export class Engine {
     });
   }
 
-  public addUpdatable(cb: UpdateCallback): void {
-    this.updatables.push(cb);
+  /** Callbacks run in the order they were added, across both groups. */
+  public addUpdatable(cb: UpdateCallback, group: UpdateGroup = 'gameplay'): void {
+    this.updatables.push({ cb, group });
+  }
+
+  public setGameplayPaused(paused: boolean): void {
+    this.gameplayPaused = paused;
+  }
+
+  public isGameplayPaused(): boolean {
+    return this.gameplayPaused;
+  }
+
+  /** Advances the game without drawing. Called once per frame, and by the browser tests to fast-forward. */
+  public step(dt: number): void {
+    this.elapsed += dt;
+    if (!this.gameplayPaused) this.gameplayElapsed += dt;
+    for (const { cb, group } of this.updatables) {
+      if (group === 'always') cb(dt, this.elapsed);
+      else if (!this.gameplayPaused) cb(dt, this.gameplayElapsed);
+    }
   }
 
   public isInXR(): boolean {
@@ -174,13 +198,7 @@ export class Engine {
     this.renderer.setAnimationLoop((timestamp: number) => {
       const rawDt = (timestamp - this.lastTimestamp) / 1000;
       this.lastTimestamp = timestamp;
-      const dt = Math.min(Math.max(rawDt, 0), WORLD_CONFIG.maxDeltaSeconds);
-      this.elapsed += dt;
-
-      for (const update of this.updatables) {
-        update(dt, this.elapsed);
-      }
-
+      this.step(Math.min(Math.max(rawDt, 0), WORLD_CONFIG.maxDeltaSeconds));
       this.renderer.render(this.scene, this.camera);
     });
   }

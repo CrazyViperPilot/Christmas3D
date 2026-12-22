@@ -1,14 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { RoundResult } from '../src/gameplay/ScoreManager';
 import { AlbumPanel, type AlbumTexts } from '../src/features/album/AlbumPanel';
 import { evaluateStickers, STICKERS } from '../src/features/album/stickers';
-import {
-  normalizeSave,
-  type PlayerProfile,
-  ProfileStore,
-  STICKER_IDS,
-  type StickerId,
-} from '../src/persistence/ProfileStore';
+import { type PlayerProfile, type RoundResult, STICKER_IDS, type StickerId } from '../src/core/types';
+import { normalizeSave, ProfileStore } from '../src/persistence/ProfileStore';
 
 const STORAGE_KEY = 'operation_nordpol_save_v1';
 

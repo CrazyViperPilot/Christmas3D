@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { i18n } from '../core/I18n';
+import { i18n } from '../i18n';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
@@ -37,14 +37,8 @@ export class PassHeadsetUI {
     });
   }
 
-  public show(nextPlayer: PlayerProfile): void {
+  public setPlayer(nextPlayer: PlayerProfile): void {
     this.nextPlayer = nextPlayer;
-    this.panel.setVisible(true);
-    this.panel.redraw();
-  }
-
-  public hide(): void {
-    this.panel.setVisible(false);
   }
 
   private render(): void {

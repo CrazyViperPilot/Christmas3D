@@ -1,5 +1,5 @@
 import { DifficultyId } from '../core/Config';
-import type { RoundResult } from '../gameplay/ScoreManager';
+import type { RoundResult, StickerId } from '../core/types';
 import {
   defaultPlayerName,
   GameMode,
@@ -8,7 +8,6 @@ import {
   normalizeSave,
   PersistedData,
   PlayerProfile,
-  StickerId,
   TeamProgress,
 } from './saveFormat';
 
@@ -196,7 +195,7 @@ export class ProfileStore {
       score: result.score,
       giftsSaved: result.giftsSaved,
       difficulty: result.difficulty,
-      awardTitle: result.award.title,
+      awardId: result.awardId,
       dateIso: new Date().toISOString(),
     };
 
