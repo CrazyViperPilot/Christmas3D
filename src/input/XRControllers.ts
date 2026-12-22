@@ -27,6 +27,8 @@ export interface XRControllerCallbacks {
   onFireLauncher: (origin: THREE.Vector3, direction: THREE.Vector3) => void;
   onLassoStart: () => void;
   onLassoEnd: () => void;
+  /** Controllers (dis)connected or the main hand changed: hand tools may belong elsewhere now. */
+  onRolesChanged: () => void;
 }
 
 /**
@@ -79,12 +81,9 @@ export class XRControllers {
       raySpace.addEventListener('connected', (event) => {
         const source = (event as { data?: XRInputSource }).data ?? null;
         tracked.inputSource = source;
-        if (source?.handedness === 'left' || source?.handedness === 'right') {
-          tracked.handedness = source.handedness;
-        } else {
-          tracked.handedness = i === 0 ? 'right' : 'left';
-        }
-        this.refreshLaserColors();
+        const hand = source?.handedness;
+        tracked.handedness = hand === 'left' || hand === 'right' ? hand : null;
+        this.handleRolesChanged();
       });
 
       raySpace.addEventListener('disconnected', () => {
@@ -92,6 +91,7 @@ export class XRControllers {
         tracked.handedness = null;
         tracked.triggerHeld = false;
         tracked.squeezeHeld = false;
+        this.handleRolesChanged();
       });
 
       raySpace.addEventListener('selectstart', () => {
@@ -135,7 +135,7 @@ export class XRControllers {
 
   public setHandedness(handedness: Handedness): void {
     this.handedness = handedness;
-    this.refreshLaserColors();
+    this.handleRolesChanged();
   }
 
   public getHandedness(): Handedness {
@@ -152,9 +152,10 @@ export class XRControllers {
     return tracked ? tracked.triggerHeld : false;
   }
 
+  /** Null while no controller is connected for this role. */
   public getPoseForRole(role: ControllerRole): { origin: THREE.Vector3; direction: THREE.Vector3 } | null {
     const tracked = this.findTrackedByRole(role);
-    if (!tracked) return null;
+    if (!tracked?.inputSource) return null;
     return this.getRayPose(tracked);
   }
 
@@ -172,8 +173,20 @@ export class XRControllers {
   }
 
   private getRoleForController(tracked: TrackedController): ControllerRole {
-    const hand = tracked.handedness ?? (tracked.index === 0 ? 'right' : 'left');
-    return hand === this.handedness ? 'launcher' : 'lasso';
+    return this.getHand(tracked) === this.handedness ? 'launcher' : 'lasso';
+  }
+
+  /** A slot without a known hand gets the hand the other slot leaves free. */
+  private getHand(tracked: TrackedController): Handedness {
+    if (tracked.handedness) return tracked.handedness;
+    const other = this.controllers[1 - tracked.index]?.handedness;
+    if (other) return other === 'right' ? 'left' : 'right';
+    return tracked.index === 0 ? 'right' : 'left';
+  }
+
+  private handleRolesChanged(): void {
+    this.refreshLaserColors();
+    this.callbacks.onRolesChanged();
   }
 
   private findTrackedByRole(role: ControllerRole): TrackedController | null {

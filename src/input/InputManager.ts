@@ -57,6 +57,7 @@ export class InputManager {
       onLassoEnd: () => {
         for (const cb of this.lassoEndListeners) cb();
       },
+      onRolesChanged: () => this.reattachHandTools(),
     };
 
     this.xr = new XRControllers(engine.renderer, engine.playerRig, callbacks);
@@ -105,6 +106,11 @@ export class InputManager {
     }
   }
 
+  /** While a name is typed on the real keyboard, its keys must not steer the game. */
+  public setTextEntryActive(active: boolean): void {
+    this.desktop.setTextEntryActive(active);
+  }
+
   public isInXR(): boolean {
     return this.engine.isInXR();
   }
@@ -123,7 +129,6 @@ export class InputManager {
     this.handedness = handedness;
     this.xr.setHandedness(handedness);
     this.desktop.setHandedness(handedness);
-    this.reattachHandTools();
     this.bus.emit('input:handedness-changed', { handedness });
   }
 

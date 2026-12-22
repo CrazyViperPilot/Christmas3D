@@ -133,7 +133,7 @@ async function bootstrap(): Promise<void> {
   engine.scene.add(hudSign.group);
 
   // 3D Spatial VR UI (Main Menu, DE/PL VR Keyboard, Summary, Pass-Headset)
-  const vrKeyboard = new VRKeyboard();
+  const vrKeyboard = new VRKeyboard((open) => input.setTextEntryActive(open));
 
   let vrSupported = false;
   let arSupported = false;
@@ -698,7 +698,8 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (engine.isInXR() || vrKeyboard.panel.isVisible()) return;
+    // The 3D keyboard marks the keys it has used, including the ESC that closed it.
+    if (e.defaultPrevented || engine.isInXR() || vrKeyboard.panel.isVisible()) return;
     if (e.code === 'Escape') {
       if (!overlay.classList.contains('hidden')) {
         enterDesktop3DMenu();

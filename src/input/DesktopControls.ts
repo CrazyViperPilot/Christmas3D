@@ -23,6 +23,7 @@ export class DesktopControls {
   private readonly callbacks: DesktopControlCallbacks;
 
   private enabled = false;
+  private textEntryActive = false;
   private handedness: Handedness = 'right';
   private yaw = 0;
   private pitch = -0.04;
@@ -67,6 +68,15 @@ export class DesktopControls {
       this.isPointerDown = false;
       this.spaceHeld = false;
     }
+  }
+
+  /** Ignores all game keys while text is typed; the mouse keeps working. */
+  public setTextEntryActive(active: boolean): void {
+    // The matching keyup will be ignored, so let go of the lasso now.
+    if (this.keysPressed.has('KeyE')) this.callbacks.onLassoEnd();
+    this.textEntryActive = active;
+    this.keysPressed.clear();
+    this.spaceHeld = false;
   }
 
   public setHandedness(handedness: Handedness): void {
@@ -217,6 +227,7 @@ export class DesktopControls {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (this.textEntryActive) return;
       this.keysPressed.add(e.code);
       if (!this.enabled) return;
 
@@ -233,6 +244,7 @@ export class DesktopControls {
     });
 
     window.addEventListener('keyup', (e) => {
+      if (this.textEntryActive) return;
       this.keysPressed.delete(e.code);
       if (e.code === 'Space') {
         this.spaceHeld = false;

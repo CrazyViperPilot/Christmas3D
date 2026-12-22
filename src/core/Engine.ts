@@ -4,6 +4,8 @@ import { EventBus } from './EventBus';
 
 export type UpdateCallback = (dt: number, elapsed: number) => void;
 
+const DESKTOP_FOV = 70;
+
 export class Engine {
   public readonly canvas: HTMLCanvasElement;
   public readonly renderer: THREE.WebGLRenderer;
@@ -14,6 +16,8 @@ export class Engine {
 
   private readonly updatables: UpdateCallback[] = [];
   private currentSession: XRSession | null = null;
+  /** True between `xr:session-start` and `xr:session-end`; a failed start emits neither. */
+  private sessionAnnounced = false;
   private elapsed = 0;
   private lastTimestamp = 0;
 
@@ -42,7 +46,7 @@ export class Engine {
     this.scene.fog = new THREE.FogExp2(0x0b1d3d, 0.022);
 
     this.camera = new THREE.PerspectiveCamera(
-      70,
+      DESKTOP_FOV,
       window.innerWidth / window.innerHeight,
       0.08,
       140
@@ -55,10 +59,16 @@ export class Engine {
     this.playerRig.add(this.camera);
     this.scene.add(this.playerRig);
 
-    window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    window.addEventListener('resize', () => this.fitToWindow());
+
+    // Not the session's own 'end': that one arrives while `isPresenting` is still true.
+    this.renderer.xr.addEventListener('sessionend', () => {
+      this.currentSession = null;
+      this.restoreDesktopView();
+      if (this.sessionAnnounced) {
+        this.sessionAnnounced = false;
+        this.bus.emit('xr:session-end');
+      }
     });
   }
 
@@ -105,20 +115,14 @@ export class Engine {
     eventMode: 'vr' | 'ar'
   ): Promise<boolean> {
     if (!navigator.xr) return false;
-    if (this.currentSession) return true;
+    if (this.currentSession) return this.isInXR();
 
+    let session: XRSession | null = null;
     try {
-      const session = await navigator.xr.requestSession(xrMode, {
+      session = await navigator.xr.requestSession(xrMode, {
         optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
       });
       this.currentSession = session;
-
-      session.addEventListener('end', () => {
-        this.currentSession = null;
-        this.renderer.setClearAlpha(1);
-        this.camera.position.set(0, WORLD_CONFIG.desktopEyeHeight, 0);
-        this.bus.emit('xr:session-end');
-      });
 
       this.camera.position.set(0, 0, 0);
       this.camera.rotation.set(0, 0, 0);
@@ -128,12 +132,41 @@ export class Engine {
         this.renderer.setClearAlpha(1);
       }
       await this.renderer.xr.setSession(session);
+      this.sessionAnnounced = true;
       this.bus.emit('xr:session-start', { mode: eventMode });
       return true;
     } catch (error) {
       console.error(`Konnte WebXR ${eventMode.toUpperCase()}-Session nicht starten:`, error);
+      if (session) await this.abandonSession(session);
       return false;
     }
+  }
+
+  /** Cleans up after a start that failed halfway, so that the next attempt can succeed. */
+  private async abandonSession(session: XRSession): Promise<void> {
+    try {
+      await session.end();
+    } catch {
+      // The session had already ended by itself.
+    }
+    this.currentSession = null;
+    this.restoreDesktopView();
+  }
+
+  /** Three.js leaves headset pose, field of view and possibly a stale canvas size behind. */
+  private restoreDesktopView(): void {
+    this.renderer.setClearAlpha(1);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.camera.position.set(0, WORLD_CONFIG.desktopEyeHeight, 0);
+    this.camera.rotation.set(0, 0, 0);
+    this.camera.fov = DESKTOP_FOV;
+    this.fitToWindow();
+  }
+
+  private fitToWindow(): void {
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
   public start(): void {
