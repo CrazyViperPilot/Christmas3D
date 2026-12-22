@@ -1,4 +1,17 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+type Triple = [x: number, y: number, z: number];
+
+/** One piece of a merged geometry. */
+export interface MeshPart {
+  geometry: THREE.BufferGeometry;
+  position?: Triple;
+  rotation?: Triple;
+  scale?: Triple;
+  /** Painted into the vertices; give it to all parts or to none, and use `vertexColors` in the material. */
+  color?: number;
+}
 
 const geometries = new Map<string, THREE.BufferGeometry>();
 const materials = new Map<string, THREE.Material>();
@@ -30,6 +43,33 @@ export function disposeOwned(root: THREE.Object3D): void {
       if (m && !shared.has(m)) m.dispose();
     }
   });
+}
+
+/** Fuses rigid parts into one geometry, so they cost a single draw call. Uses up the given geometries. */
+export function mergeParts(parts: MeshPart[]): THREE.BufferGeometry {
+  const placed = parts.map(placePart);
+  const merged = mergeGeometries(placed);
+  placed.forEach((geometry) => geometry.dispose());
+  return merged;
+}
+
+function placePart(part: MeshPart): THREE.BufferGeometry {
+  const { geometry, position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1], color } = part;
+  geometry.applyMatrix4(
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(...position),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
+      new THREE.Vector3(...scale)
+    )
+  );
+  if (color !== undefined) {
+    const { r, g, b } = new THREE.Color(color);
+    const count = geometry.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+  return geometry;
 }
 
 function fromCache<B extends THREE.BufferGeometry | THREE.Material, T extends B>(

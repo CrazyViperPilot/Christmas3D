@@ -4,6 +4,7 @@ import { EventBus } from '../core/EventBus';
 import { GiftManager } from './Gift';
 import { Goblin } from './Goblin';
 import type { GoblinKind } from './goblinPaths';
+import { disposeOwned } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
 import { createWinterLayout, type PlayLayout } from './PlayLayout';
 import { SnowballLauncher } from './SnowballLauncher';
@@ -107,8 +108,7 @@ export class GoblinManager {
 
   public clearAll(): void {
     for (const g of this.goblins) {
-      this.launcher.unregisterTarget(g.aimTarget);
-      this.group.remove(g.group);
+      this.discard(g);
     }
     this.goblins.length = 0;
   }
@@ -119,8 +119,7 @@ export class GoblinManager {
       const g = this.goblins[i];
       const alive = g.update(dt, elapsed, this.particles);
       if (!alive || g.isDone()) {
-        this.launcher.unregisterTarget(g.aimTarget);
-        this.group.remove(g.group);
+        this.discard(g);
         this.goblins.splice(i, 1);
       }
     }
@@ -150,5 +149,11 @@ export class GoblinManager {
         this.spawnGoblin(kind, isGolden);
       }
     }
+  }
+
+  private discard(goblin: Goblin): void {
+    this.launcher.unregisterTarget(goblin.aimTarget);
+    this.group.remove(goblin.group);
+    disposeOwned(goblin.group);
   }
 }

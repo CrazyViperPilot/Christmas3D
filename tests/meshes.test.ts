@@ -1,0 +1,163 @@
+import * as THREE from 'three';
+import { expect, it, vi } from 'vitest';
+import { disposeOwned, sharedGeometry, sharedMaterial } from '../src/gameplay/meshCache';
+import type { GoblinKind } from '../src/gameplay/Goblin';
+import { Sleigh } from '../src/world/Sleigh';
+import { createRound } from './helpers/round';
+
+const KINDS: GoblinKind[] = ['runner', 'sledder', 'peeker'];
+
+function meshesOf(root: THREE.Object3D): THREE.Mesh[] {
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) meshes.push(o);
+  });
+  return meshes;
+}
+
+function geometriesOf(root: THREE.Object3D): Set<THREE.BufferGeometry> {
+  return new Set(meshesOf(root).map((m) => m.geometry));
+}
+
+it('gibt zu einem Schlüssel immer dasselbe Teil zurück', () => {
+  const makeBox = vi.fn(() => new THREE.BoxGeometry());
+  const makeSnow = vi.fn(() => new THREE.MeshBasicMaterial());
+  expect(sharedGeometry('test-box', makeBox)).toBe(sharedGeometry('test-box', makeBox));
+  expect(sharedMaterial('test-snow', makeSnow)).toBe(sharedMaterial('test-snow', makeSnow));
+  expect(makeBox).toHaveBeenCalledTimes(1);
+  expect(makeSnow).toHaveBeenCalledTimes(1);
+});
+
+it('gibt nur frei, was nicht geteilt ist', () => {
+  const freed: string[] = [];
+  const watch = <T extends THREE.BufferGeometry | THREE.Material>(name: string, part: T): T => {
+    (part as THREE.EventDispatcher<{ dispose: object }>).addEventListener('dispose', () => freed.push(name));
+    return part;
+  };
+  const root = new THREE.Group();
+  const child = new THREE.Mesh(
+    watch('eigene Geometrie', new THREE.BoxGeometry()),
+    [
+      watch('eigenes Material', new THREE.MeshBasicMaterial()),
+      sharedMaterial('test-keep-mat', () => watch('geteiltes Material', new THREE.MeshBasicMaterial())),
+    ]
+  );
+  root.add(new THREE.Group().add(child));
+  root.add(
+    new THREE.Mesh(
+      sharedGeometry('test-keep-geo', () => watch('geteilte Geometrie', new THREE.BoxGeometry())),
+      watch('zweites Material', new THREE.MeshBasicMaterial())
+    )
+  );
+  disposeOwned(root);
+  expect(freed.sort()).toEqual(['eigene Geometrie', 'eigenes Material', 'zweites Material']);
+});
+
+it.each(KINDS)('zwei Kobolde der Art %s teilen alle Geometrien', (kind) => {
+  const { goblins } = createRound();
+  const first = geometriesOf(goblins.spawnGoblin(kind).group);
+  const second = geometriesOf(goblins.spawnGoblin(kind, true).group);
+  expect(second.size).toBe(first.size);
+  for (const geometry of second) expect(first.has(geometry)).toBe(true);
+});
+
+it.each(KINDS)('ein Kobold der Art %s besteht aus höchstens 12 Teilen', (kind) => {
+  const { goblins } = createRound();
+  expect(meshesOf(goblins.spawnGoblin(kind).group).length).toBeLessThanOrEqual(12);
+});
+
+it('gleich bunte Kobolde teilen auch die Materialien', () => {
+  const { goblins } = createRound();
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.3);
+  const [a, b] = [goblins.spawnGoblin('runner'), goblins.spawnGoblin('runner')];
+  random.mockRestore();
+  const materials = (root: THREE.Object3D) => meshesOf(root).map((m) => m.material);
+  materials(b.group).forEach((material, i) => expect(material).toBe(materials(a.group)[i]));
+});
+
+it('Geschenke in allen Größen teilen ihre Geometrien', () => {
+  const { gifts } = createRound();
+  const palette = { boxColor: 0xff0000, ribbonColor: 0xffffff };
+  const drop = (type: 'normal' | 'mega') => gifts.spawnDroppedGift(type, palette, new THREE.Vector3(0, 1, -5));
+  const normal = geometriesOf(drop('normal').group);
+  for (const geometry of geometriesOf(drop('mega').group)) expect(normal.has(geometry)).toBe(true);
+});
+
+it('gibt eigene Teile frei, sobald Kobold oder Geschenk verschwinden', () => {
+  const { goblins, gifts } = createRound();
+  const palette = { boxColor: 0xff0000, ribbonColor: 0xffffff };
+  const drop = () => gifts.spawnDroppedGift('normal', palette, new THREE.Vector3(0, 1, -5));
+  const freed: string[] = [];
+  const addOwnPart = (name: string, group: THREE.Group): void => {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    part.geometry.addEventListener('dispose', () => freed.push(name));
+    group.add(part);
+  };
+
+  addOwnPart('Kobold', goblins.spawnGoblin('runner').group);
+  goblins.clearAll();
+  const saved = drop();
+  addOwnPart('gerettetes Geschenk', saved.group);
+  gifts.removeGift(saved);
+  const expired = drop();
+  addOwnPart('verfallenes Geschenk', expired.group);
+  expired.state = 'saved';
+  gifts.update(0.05, 0);
+  addOwnPart('weggeräumtes Geschenk', drop().group);
+  gifts.clearAll();
+
+  expect(freed).toEqual([
+    'Kobold',
+    'gerettetes Geschenk',
+    'verfallenes Geschenk',
+    'weggeräumtes Geschenk',
+  ]);
+});
+
+it('weggesprengte Boss-Teile lassen das Aussehen des nächsten Bosses unberührt', () => {
+  const r = createRound();
+  const freed = vi.fn();
+  for (const mesh of meshesOf(r.boss.group)) {
+    mesh.geometry.addEventListener('dispose', freed);
+    (mesh.material as THREE.Material).addEventListener('dispose', freed);
+  }
+  r.director.startNewRound();
+  r.director.skipToBoss();
+  r.step(3);
+  r.hitBoss(20);
+  r.step(2);
+  expect(r.boss.isDefeated()).toBe(true);
+  expect(freed).not.toHaveBeenCalled();
+});
+
+it('der Schlitten braucht für 60 Geschenke nicht mehr Teile als für eines', () => {
+  const sleigh = new Sleigh();
+  sleigh.addSavedGiftVisual(0xff4d6d, 0xffd166);
+  const withOne = meshesOf(sleigh.group).length;
+  for (let i = 0; i < 59; i++) sleigh.addSavedGiftVisual(0x38b6ff, 0xffffff, 0.28);
+  expect(meshesOf(sleigh.group).length).toBe(withOne);
+
+  const boxes = meshesOf(sleigh.group).filter((m) => m instanceof THREE.InstancedMesh);
+  expect(boxes.map((m) => m.count)).toEqual(boxes.map(() => 60));
+  sleigh.clearSavedGifts();
+  expect(boxes.every((m) => m.count === 0)).toBe(true);
+});
+
+it('stapelt jedes Geschenk an seinen eigenen Platz, auch über den ersten Vorrat hinaus', () => {
+  const sleigh = new Sleigh();
+  const color = new THREE.Color();
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < 150; i++) sleigh.addSavedGiftVisual(i === 0 ? 0xff0000 : 0x00ff00, 0xffffff);
+
+  const boxes = meshesOf(sleigh.group).find((m) => m instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
+  const places = new Set<string>();
+  for (let i = 0; i < boxes.count; i++) {
+    boxes.getMatrixAt(i, matrix);
+    places.add(matrix.elements.slice(12, 15).map((n) => n.toFixed(3)).join());
+  }
+  expect(places.size).toBe(150);
+  boxes.getColorAt(0, color);
+  expect(color.getHex()).toBe(0xff0000);
+  boxes.getColorAt(149, color);
+  expect(color.getHex()).toBe(0x00ff00);
+});
