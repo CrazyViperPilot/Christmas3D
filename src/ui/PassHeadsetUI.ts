@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { i18n } from '../i18n';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
+import { COLORS, UI_FONT } from './theme';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
 export interface PassHeadsetActions {
@@ -61,16 +62,16 @@ export class PassHeadsetUI {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 94px system-ui, sans-serif';
-    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 94px ${UI_FONT}`;
+    ctx.fillStyle = COLORS.white;
     ctx.fillText(p.icon, 600, 254);
 
-    ctx.font = '900 58px system-ui, sans-serif';
+    ctx.font = `900 58px ${UI_FONT}`;
     ctx.fillStyle = p.color;
     ctx.fillText(t.passYourTurn(p.name), 600, 344, 780);
 
-    ctx.font = '700 26px system-ui, sans-serif';
-    ctx.fillStyle = '#b9d4ee';
+    ctx.font = `700 26px ${UI_FONT}`;
+    ctx.fillStyle = COLORS.soft;
     const subInfo =
       mode === 'team'
         ? t.passTeamMeta(diffLabel, team.giftsSaved, team.goal)
@@ -86,11 +87,11 @@ export class PassHeadsetUI {
       t.passConfirmBtn(p.name),
       () => this.actions.onConfirmNextPlayer(p),
       {
-        bg: '#2ec4b6',
-        hoverBg: '#3fe0d0',
-        border: '#ffd166',
-        textColor: '#071226',
-        font: '900 36px system-ui, sans-serif',
+        bg: COLORS.teal,
+        hoverBg: COLORS.tealHover,
+        border: COLORS.gold,
+        textColor: COLORS.ink,
+        font: `900 36px ${UI_FONT}`,
         radius: 22,
       }
     );
@@ -106,7 +107,7 @@ export class PassHeadsetUI {
       {
         bg: 'rgba(255, 255, 255, 0.12)',
         hoverBg: 'rgba(255, 255, 255, 0.25)',
-        font: '700 26px system-ui, sans-serif',
+        font: `700 26px ${UI_FONT}`,
         radius: 16,
       }
     );

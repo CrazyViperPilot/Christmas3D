@@ -30,6 +30,7 @@ export function getDom() {
     hudPlayer: byId('hud-player', HTMLDivElement),
     hudPhase: byId('hud-phase', HTMLDivElement),
     hudHits: byId('hud-hits', HTMLDivElement),
+    hudNotice: byId('hud-notice', HTMLParagraphElement),
     btnLangHud: byId('btn-lang-hud', HTMLButtonElement),
     btnMute: byId('btn-mute', HTMLButtonElement),
     btnMenu3D: byId('btn-menu-3d', HTMLButtonElement),
