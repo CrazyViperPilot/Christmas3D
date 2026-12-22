@@ -9,6 +9,9 @@ export type GameEventMap = {
   'lasso:throw': void;
   'target:hit': { targetId: string; totalHits: number; worldX: number; worldY: number; worldZ: number };
   'goblin:hit': { goblinId: string; isGolden: boolean; worldX: number; worldY: number; worldZ: number };
+  'goblin:escaped': { worldX: number; worldY: number; worldZ: number };
+  'star:caught': void;
+  'sticker:unlocked': { ids: string[] };
   'gift:saved': { giftType: 'normal' | 'gold' | 'mega'; points: number; totalSaved: number };
   'combo:changed': { combo: number };
   'wave:changed': { phase: 1 | 2 | 3; label: string };

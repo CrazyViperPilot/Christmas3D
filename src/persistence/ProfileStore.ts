@@ -1,5 +1,5 @@
 import { DifficultyId } from '../core/Config';
-import { RoundResult } from '../gameplay/ScoreManager';
+import type { RoundResult } from '../gameplay/ScoreManager';
 
 export type GameMode = 'solo' | 'team';
 

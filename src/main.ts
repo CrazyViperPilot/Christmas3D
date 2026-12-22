@@ -134,9 +134,6 @@ async function bootstrap(): Promise<void> {
 
   // 3D Spatial VR UI (Main Menu, DE/PL VR Keyboard, Summary, Pass-Headset)
   const vrKeyboard = new VRKeyboard();
-  let mainMenuUI!: MainMenuUI;
-  let roundSummaryUI!: RoundSummaryUI;
-  let passHeadsetUI!: PassHeadsetUI;
 
   let vrSupported = false;
   let arSupported = false;
@@ -249,7 +246,7 @@ async function bootstrap(): Promise<void> {
     refreshHUD(i18n.t.signStartHint(active.name));
   };
 
-  mainMenuUI = new MainMenuUI(store, {
+  const mainMenuUI: MainMenuUI = new MainMenuUI(store, {
     onStartRound: () => startActivePlayerRound(),
     onOpenNewPlayerKeyboard: () => {
       mainMenuUI.panel.setVisible(false);
@@ -296,7 +293,7 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  roundSummaryUI = new RoundSummaryUI(store, {
+  const roundSummaryUI: RoundSummaryUI = new RoundSummaryUI(store, {
     onPassToNextPlayer: (nextPlayer) => {
       roundSummaryUI.hide();
       stateMachine.transition('PASS_HEADSET');
@@ -308,7 +305,7 @@ async function bootstrap(): Promise<void> {
     onBackToMenu: () => openMainMenu3D(),
   });
 
-  passHeadsetUI = new PassHeadsetUI(store, {
+  const passHeadsetUI: PassHeadsetUI = new PassHeadsetUI(store, {
     onConfirmNextPlayer: (player) => {
       store.setActivePlayer(player.id);
       renderPrepProfiles();
@@ -573,6 +570,34 @@ async function bootstrap(): Promise<void> {
       }
     }
   });
+
+  if (import.meta.env.DEV) {
+    // Hook for the browser tests in e2e/; stripped from the production build.
+    Object.assign(window, {
+      __game: {
+        bus,
+        engine,
+        input,
+        store,
+        stateMachine,
+        waveDirector,
+        scoreManager,
+        goblins,
+        gifts,
+        snowmanBoss,
+        launcher,
+        starLasso,
+        sleigh,
+        passthroughMode,
+        vrKeyboard,
+        mainMenuUI,
+        i18n,
+        startXR: (mode: 'vr' | 'ar') => startXR(mode),
+        startRound: () => startActivePlayerRound(),
+        openMainMenu: () => openMainMenu3D(),
+      },
+    });
+  }
 
   engine.start();
   applyStaticTranslations();

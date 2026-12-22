@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { i18n } from '../core/I18n';
-import { RoundResult } from '../gameplay/ScoreManager';
+import type { RoundResult } from '../gameplay/ScoreManager';
 import { PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 

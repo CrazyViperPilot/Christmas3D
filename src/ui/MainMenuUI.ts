@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DifficultyId } from '../core/Config';
 import { i18n } from '../core/I18n';
-import { Handedness } from '../input/XRControllers';
+import type { Handedness } from '../input/XRControllers';
 import { GameMode, PlayerProfile, ProfileStore } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 

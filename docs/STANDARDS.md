@@ -38,12 +38,12 @@ Mädchen von 8 bis 11 Jahren, meist Geschwister mit einer gemeinsamen Quest 3, D
 - Höchstens 4 Punktlichter, höchstens ein Licht mit Schatten.
 - Budgets **(neu)**: höchstens 300 Zeichenaufrufe pro Bild am PC; nach drei Runden höchstens 30 Geometrien mehr als beim Start. Zielbildrate 72 Bilder/s, auf echter Quest gemessen.
 
-## Tests **(neu)**
+## Tests
 
 - Regeln und Speicherung: Vitest in `tests/`, ohne echten Renderer.
 - Start, VR-Sitzung und Budgets: Playwright in `e2e/`, Quest über den Emulator `iwer`.
 - Fehlerbehebung beginnt mit einem Test, der den Fehler zeigt.
-- Vor jedem Commit: `npm run check`. Bis es das gibt: `npm run build`.
+- Vor jedem Commit: `npm run check`.
 
 ## Git
 
