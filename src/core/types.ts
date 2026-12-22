@@ -2,6 +2,25 @@ import type { DifficultyId } from './Config';
 
 /** Data shapes that several folders share. Plain data only, no logic. */
 
+/** Stickers of the album in display order. */
+export const STICKER_IDS = [
+  'first-round',
+  'first-gift',
+  'gifts-10',
+  'gifts-50',
+  'gold-1',
+  'gold-3',
+  'combo-5',
+  'combo-10',
+  'boss',
+  'mega',
+  'rounds-10',
+  'team',
+] as const;
+
+/** Its texts come from src/i18n/modules/album.ts. */
+export type StickerId = (typeof STICKER_IDS)[number];
+
 export interface PlayerProfile {
   id: string;
   name: string;
@@ -14,6 +33,10 @@ export interface PlayerProfile {
   bestScorePro: number;
   totalGiftsSaved: number;
   roundsPlayed: number;
+  /** Collected album stickers, oldest first. */
+  stickers: StickerId[];
+  /** Those of them she has not yet seen in the album. */
+  newStickers: StickerId[];
 }
 
 export const AWARD_IDS = [

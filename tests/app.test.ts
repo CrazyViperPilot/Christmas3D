@@ -95,8 +95,8 @@ describe('Bildschirme', () => {
 describe('Menüplätze neben dem Startknopf', () => {
   it('erscheinen erst, wenn jemand sie belegt, und rufen ihre Aktion auf', () => {
     const { ctx, press, has } = createTestGame();
-    // A menu of its own: in the game's menu the features have already taken their places.
-    const menu = new MainMenuUI(ctx.store, {} as never);
+    // A menu of its own: in the game's menu the features have already taken their places
+    const menu = new MainMenuUI(ctx.store, {} as any);
     expect(has(menu.panel, 'btn-side-left')).toBe(false);
     const onClick = vi.fn();
     const label = vi.fn(() => i18n.t.menuRename);

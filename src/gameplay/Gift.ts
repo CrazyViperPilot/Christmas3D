@@ -15,6 +15,8 @@ const BOUNCE_UP = 0.44;
 const BOUNCE_ALONG = 0.62;
 /** Upward speed of the hop that brings a stray gift back into its area. */
 const RETURN_HOP_SPEED = 2.6;
+/** Gifts that would leave the area end up at most this far (m) from its edge. */
+const EDGE_SPREAD = 0.3;
 /** Below a real ceiling, gifts pop up less high. */
 const ROOM_POP = 0.75;
 
@@ -109,6 +111,13 @@ function buildRibbonGeometry(): THREE.BufferGeometry {
     },
     { geometry: new THREE.SphereGeometry(0.09, 8, 8), position: [0, 0.53, 0] },
   ]);
+}
+
+/** Moves a value from outside the limits to a random place just inside, so gifts do not pile up at the edge. */
+function pullInside(value: number, min: number, max: number): number {
+  if (value < min) return min + Math.random() * EDGE_SPREAD;
+  if (value > max) return max - Math.random() * EDGE_SPREAD;
+  return value;
 }
 
 export class Gift {
@@ -263,8 +272,8 @@ export class Gift {
     const seconds = this.remainingTravelSeconds();
     const { position } = this.group;
     const { minX, maxX, minZ, maxZ } = this.area;
-    const restX = THREE.MathUtils.clamp(position.x + this.velocity.x * seconds, minX, maxX);
-    const restZ = THREE.MathUtils.clamp(position.z + this.velocity.z * seconds, minZ, maxZ);
+    const restX = pullInside(position.x + this.velocity.x * seconds, minX, maxX);
+    const restZ = pullInside(position.z + this.velocity.z * seconds, minZ, maxZ);
     this.velocity.x = (restX - position.x) / seconds;
     this.velocity.z = (restZ - position.z) / seconds;
   }
