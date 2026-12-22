@@ -6,6 +6,11 @@ import { disposeOwned, mergeParts, sharedGeometry, sharedMaterial, type MeshPart
 import { ParticleBurstPool } from './ParticleBurstPool';
 import { AimTarget, SnowballLauncher } from './SnowballLauncher';
 
+const HP_BAR_WIDTH = 2.08;
+const COAL = 0x1d2330;
+const GOLD = 0xffd166;
+const HAT = 0x7b2cbf;
+
 interface FlyingPart {
   obj: THREE.Object3D;
   velocity: THREE.Vector3;
@@ -88,19 +93,10 @@ export class SnowmanBoss {
     // Floating 3D boss health bar
     this.hpBarGroup = new THREE.Group();
     this.hpBarGroup.position.set(0, 5.75, 0);
-    const barBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.2, 0.26),
-      new THREE.MeshBasicMaterial({ color: 0x091a38 })
-    );
-    const barFrame = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.32, 0.36),
-      new THREE.MeshBasicMaterial({ color: 0xffd166 })
-    );
+    const barBg = buildBarLayer(HP_BAR_WIDTH + 0.12, 0.26, 0x091a38);
+    const barFrame = buildBarLayer(HP_BAR_WIDTH + 0.24, 0.36, 0xffd166);
     barFrame.position.z = -0.01;
-    this.hpBarFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.08, 0.18),
-      new THREE.MeshBasicMaterial({ color: 0xff5964 })
-    );
+    this.hpBarFill = buildBarLayer(HP_BAR_WIDTH, 0.18, 0xff5964);
     this.hpBarFill.position.z = 0.01;
     this.hpBarGroup.add(barFrame, barBg, this.hpBarFill);
     this.group.add(this.hpBarGroup);
@@ -330,16 +326,22 @@ export class SnowmanBoss {
 
   private updateHpBar(): void {
     const frac = Math.max(0.001, this.hp / this.maxHp);
-    this.hpBarFill.scale.x = frac;
-    this.hpBarFill.position.x = -1.04 * (1 - frac);
+    this.hpBarFill.scale.x = HP_BAR_WIDTH * frac;
+    this.hpBarFill.position.x = -0.5 * HP_BAR_WIDTH * (1 - frac);
     const mat = this.hpBarFill.material as THREE.MeshBasicMaterial;
     mat.color.setHex(frac > 0.55 ? 0x6ef3d6 : frac > 0.25 ? 0xffd166 : 0xff5964);
   }
 }
 
-const COAL = 0x1d2330;
-const GOLD = 0xffd166;
-const HAT = 0x7b2cbf;
+/** Every layer has its own material, because the filling changes color with the health. */
+function buildBarLayer(width: number, height: number, color: number): THREE.Mesh {
+  const layer = new THREE.Mesh(
+    sharedGeometry('boss-bar', () => new THREE.PlaneGeometry(1, 1)),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  layer.scale.set(width, height, 1);
+  return layer;
+}
 
 function snowMaterial(): THREE.Material {
   return sharedMaterial('boss-snow', () => new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.85 }));
@@ -355,9 +357,10 @@ function trimMaterial(): THREE.Material {
 
 function buildSnowball(radius: number, y: number): THREE.Mesh {
   const ball = new THREE.Mesh(
-    sharedGeometry(`boss-snowball-${radius}`, () => new THREE.SphereGeometry(radius, 16, 14)),
+    sharedGeometry('boss-snowball', () => new THREE.SphereGeometry(1, 16, 14)),
     snowMaterial()
   );
+  ball.scale.setScalar(radius);
   ball.position.y = y;
   ball.castShadow = true;
   return ball;

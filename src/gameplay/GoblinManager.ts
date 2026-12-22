@@ -67,7 +67,9 @@ export class GoblinManager {
   }
 
   public getActiveCount(): number {
-    return this.goblins.filter((g) => g.isActive()).length;
+    let count = 0;
+    for (const g of this.goblins) if (g.isActive()) count++;
+    return count;
   }
 
   public spawnGoblin(kind: GoblinKind, isGolden = false): Goblin {
