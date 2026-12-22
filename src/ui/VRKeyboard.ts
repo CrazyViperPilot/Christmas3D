@@ -55,7 +55,8 @@ export class VRKeyboard {
 
     // Convenience: allow real physical keyboard typing (DE + PL letters) on Desktop!
     window.addEventListener('keydown', (e) => {
-      if (!this.panel.isVisible()) return;
+      // Already used: this may be the very space bar press that opened the keyboard.
+      if (e.defaultPrevented || !this.panel.isVisible()) return;
       // Leave browser shortcuts alone, but not AltGr letters (reported as Ctrl+Alt).
       if ((e.ctrlKey || e.metaKey) && !e.altKey) return;
       if (e.key === 'Backspace') {

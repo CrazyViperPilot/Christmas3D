@@ -35,8 +35,12 @@ function createInput(inXR: boolean) {
 
 const createXrInput = () => createInput(true);
 
-function connect(slot: THREE.Group, handedness: Hand): void {
-  slot.dispatchEvent({ type: 'connected', data: { handedness } } as never);
+/** Returns the fake vibration motor of the connected controller. */
+function connect(slot: THREE.Group, handedness: Hand) {
+  const pulse = vi.fn();
+  const gamepad = { hapticActuators: [{ pulse }] };
+  slot.dispatchEvent({ type: 'connected', data: { handedness, gamepad } } as never);
+  return pulse;
 }
 
 function disconnect(slot: THREE.Group): void {
@@ -73,6 +77,50 @@ describe('Werkzeuge in VR', () => {
       expect(waiting.parent).toBe(slots[1]);
     }
   );
+
+  it.each([
+    ['none', 'right', 1],
+    ['none', 'none', 0],
+  ] as const)('verteilt die Werkzeuge auch bei unbekannter Hand (%s, %s)', (a, b, launcherSlot) => {
+    const { slots, launcherTool, lassoTool } = createXrInput();
+    connect(slots[0], a);
+    connect(slots[1], b);
+    expect(slots.indexOf(launcherTool.parent as THREE.Group)).toBe(launcherSlot);
+    expect(slots.indexOf(lassoTool.parent as THREE.Group)).toBe(1 - launcherSlot);
+  });
+
+  it('vibriert in der Hand, die das Werkzeug hält, auch nach dem Handwechsel', () => {
+    const { input, slots } = createXrInput();
+    const left = connect(slots[0], 'left');
+    const right = connect(slots[1], 'right');
+    input.pulseLauncherHaptic(0.5, 60);
+    input.pulseLassoHaptic(0.3, 40);
+    expect(right.mock.calls).toEqual([[0.5, 60]]);
+    expect(left.mock.calls).toEqual([[0.3, 40]]);
+
+    input.setHandedness('left');
+    input.pulseLauncherHaptic(0.7, 80);
+    input.pulseLassoHaptic(0.2, 20);
+    expect(left.mock.lastCall).toEqual([0.7, 80]);
+    expect(right.mock.lastCall).toEqual([0.2, 20]);
+  });
+
+  it.each([
+    ['Trigger gehalten', 'left', ['selectstart'], 1],
+    ['Griff gehalten', 'left', ['squeezestart'], 1],
+    ['beides gehalten', 'left', ['selectstart', 'squeezestart'], 1],
+    ['schon losgelassen', 'left', ['selectstart', 'selectend'], 1],
+    ['nichts gedrückt', 'left', [], 0],
+    ['Werfer-Hand', 'right', ['selectstart'], 0],
+  ] as const)('Verbindungsabbruch lässt das Lasso genau einmal los: %s', (_name, hand, events, ends) => {
+    const { input, slots } = createXrInput();
+    const onEnd = vi.fn();
+    input.onLassoEnd(onEnd);
+    connect(slots[0], hand);
+    for (const type of events) slots[0].dispatchEvent({ type } as never);
+    disconnect(slots[0]);
+    expect(onEnd).toHaveBeenCalledTimes(ends);
+  });
 
   it('folgt den Controllern, wenn sie sich in anderer Reihenfolge neu verbinden', () => {
     const { slots, launcherTool, lassoTool } = createXrInput();
@@ -198,6 +246,26 @@ describe('VR-Tastatur', () => {
     keyboard.close();
     expect(onOpenChanged.mock.calls).toEqual([[true], [false]]);
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('schreibt die Leertaste nicht mit, die die Tastatur geöffnet hat', () => {
+    keyboard.close();
+    // Created before the keyboard, as in the app, so its key listener runs first.
+    const { input } = createInput(false);
+    const opened = new VRKeyboard((open) => input.setTextEntryActive(open));
+    input.setDesktopEnabled(true);
+    input.setUIClickInterceptor(() => {
+      opened.open({ title: 'Test', onSave, onCancel });
+      return true;
+    });
+    press('Space', ' ');
+    expect(opened.panel.isVisible()).toBe(true);
+    expect((opened as any).text).toBe('');
+    release('Space');
+    press('KeyB', 'b');
+    expect((opened as any).text).toBe('B');
+    opened.close();
+    input.setDesktopEnabled(false);
   });
 
   it('verbraucht getippte Zeichen, aber keine Browser-Kürzel', () => {

@@ -87,6 +87,11 @@ export class XRControllers {
       });
 
       raySpace.addEventListener('disconnected', () => {
+        // No release event will follow, so let go of the lasso here.
+        const isHeld = tracked.triggerHeld || tracked.squeezeHeld;
+        if (isHeld && this.getRoleForController(tracked) === 'lasso') {
+          this.callbacks.onLassoEnd();
+        }
         tracked.inputSource = null;
         tracked.handedness = null;
         tracked.triggerHeld = false;
