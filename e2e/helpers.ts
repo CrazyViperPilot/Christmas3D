@@ -10,10 +10,15 @@ export function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** Opens the game and waits until the dev-only `window.__game` hook is there. */
-export async function openGame(page: Page): Promise<void> {
+/**
+ * Opens the game and waits until the dev-only `window.__game` hook is there. Every test starts
+ * with new players, who would see the introduction before their first round: it is skipped
+ * unless the test asks for it.
+ */
+export async function openGame(page: Page, { introduction = false } = {}): Promise<void> {
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
+  if (!introduction) await page.evaluate(() => window.__game!.ctx.screens.setRoundGate(() => false));
 }
 
 /** Opens the 3D menu in the browser, without VR. */

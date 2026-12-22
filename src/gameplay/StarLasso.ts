@@ -32,6 +32,7 @@ export class StarLasso {
   private readonly targetHalo: THREE.Mesh;
 
   private difficulty: DifficultyId = 'snowflake';
+  private aimAssistFactor = 1;
   private enabled = true;
   private grabbedGift: Gift | null = null;
   private pullStartPos = new THREE.Vector3();
@@ -106,6 +107,11 @@ export class StarLasso {
 
   public setDifficulty(difficulty: DifficultyId): void {
     this.difficulty = difficulty;
+  }
+
+  /** 1 is normal; a higher value lets the sleigh catch presents from further away. */
+  public setAimAssistFactor(factor: number): void {
+    this.aimAssistFactor = factor;
   }
 
   /**
@@ -321,7 +327,7 @@ export class StarLasso {
     if (thrownGifts.length === 0) return;
 
     const dropPos = this.sleigh.getDropZoneWorldPosition(this.tmpDropPos);
-    const magnetRadius = DIFFICULTIES[this.difficulty].sleighMagnetRadius;
+    const magnetRadius = DIFFICULTIES[this.difficulty].sleighMagnetRadius * this.aimAssistFactor;
 
     for (const gift of thrownGifts) {
       // An earlier save in this pass may have ended the round

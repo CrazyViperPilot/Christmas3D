@@ -47,13 +47,15 @@ interface Buttons {
 /**
  * The complete game on the real index.html, only without drawing. Import this file before
  * anything that imports three.js. To start with a save, fill `localStorage` first.
+ * Rounds start at once, even for new players: the introduction stays closed unless asked for.
  */
-export function createTestGame(): TestGame {
+export function createTestGame({ introduction = false } = {}): TestGame {
   document.body.innerHTML = readFileSync('index.html', 'utf8')
     .replace(/^[\s\S]*<body>|<\/body>[\s\S]*$/g, '')
     .replace(/<script[\s\S]*?<\/script>/g, '');
   const dom = getDom();
   const ctx = createGame(dom);
+  if (!introduction) ctx.screens.setRoundGate(() => false);
   const find = (panel: unknown, id: string) =>
     (panel as Buttons).buttons.find((button) => button.id === id);
   return {
