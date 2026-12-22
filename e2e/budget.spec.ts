@@ -101,6 +101,8 @@ test('drei Runden bleiben im Speicher- und Zeichenbudget', async ({ page }) => {
 });
 
 test('viele Kobolde auf Profi-Stufe bleiben im Zeichenbudget', async ({ page }) => {
+  // 700 frames drawn in software: takes up to two minutes on a busy machine
+  test.setTimeout(240_000);
   const errors = collectErrors(page);
   await openGame(page);
   await enterDesktop(page);
