@@ -91,8 +91,4 @@ Push auf `main` startet `.github/workflows/deploy.yml` (Build und Upload). Vorau
 
 ## Bekannte Abweichungen
 
-| Abweichung | Behoben durch |
-|---|---|
-| Kobold-Wege ignorieren den Wohnzimmer-Modus | Plan, Aufgaben 5 und 13 |
-
-Der [Verbesserungsplan](superpowers/plans/2026-12-22-verbesserungen.md) enthält die Details. Wer eine Abweichung behebt, streicht hier die Zeile.
+Zurzeit keine. Wer eine findet, trägt sie hier mit der geplanten Behebung ein und streicht sie danach wieder. Einzelheiten zu laufenden Arbeiten stehen im [Verbesserungsplan](superpowers/plans/2026-12-22-verbesserungen.md).
