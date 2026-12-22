@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { ObjectPool } from '../core/ObjectPool';
 
 interface ParticleItem {
-  mesh: THREE.Mesh;
-  material: THREE.MeshBasicMaterial;
+  position: THREE.Vector3;
+  rotation: THREE.Euler;
   velocity: THREE.Vector3;
+  color: THREE.Color;
   age: number;
   lifetime: number;
   baseScale: number;
@@ -19,42 +20,43 @@ const PRESET_COLORS: Record<BurstPreset, number[]> = {
   turbo: [0xff5964, 0xffd166, 0x6ef3d6, 0x38b6ff, 0xff8fab],
 };
 
+const MAX_PARTICLES = 140;
+
 /**
  * Zero-GC pooled sparkle & snow puff bursts for impacts, target hits,
- * goblin poofs, and sleigh celebrations.
+ * goblin poofs, and sleigh celebrations. All sparks share one instanced mesh,
+ * so they cost a single draw call however many are flying.
  */
 export class ParticleBurstPool {
   private readonly pool: ObjectPool<ParticleItem>;
-  private readonly geometry = new THREE.OctahedronGeometry(0.055, 0);
+  private readonly mesh: THREE.InstancedMesh;
+  private readonly opacity = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES), 1);
+
+  private readonly tmpMatrix = new THREE.Matrix4();
+  private readonly tmpQuaternion = new THREE.Quaternion();
+  private readonly tmpScale = new THREE.Vector3();
+  private stepSeconds = 0;
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<ParticleItem>(
-      90,
-      140,
-      () => {
-        const material = new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 1,
-        });
-        const mesh = new THREE.Mesh(this.geometry, material);
-        mesh.visible = false;
-        scene.add(mesh);
-        return {
-          mesh,
-          material,
-          velocity: new THREE.Vector3(),
-          age: 0,
-          lifetime: 0.5,
-          baseScale: 1,
-        };
-      },
+      MAX_PARTICLES,
+      MAX_PARTICLES,
+      () => ({
+        position: new THREE.Vector3(),
+        rotation: new THREE.Euler(),
+        velocity: new THREE.Vector3(),
+        color: new THREE.Color(),
+        age: 0,
+        lifetime: 0.5,
+        baseScale: 1,
+      }),
       (item) => {
-        item.mesh.visible = false;
         item.age = 0;
         item.velocity.set(0, 0, 0);
       }
     );
+    this.mesh = this.createMesh();
+    scene.add(this.mesh);
   }
 
   public burst(position: THREE.Vector3, preset: BurstPreset = 'snow', count = 12): void {
@@ -63,9 +65,7 @@ export class ParticleBurstPool {
       const p = this.pool.acquire();
       if (!p) break;
 
-      const color = palette[i % palette.length];
-      p.material.color.setHex(color);
-      p.material.opacity = 1;
+      p.color.setHex(palette[i % palette.length]);
 
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(0.15 + Math.random() * 0.85);
@@ -77,38 +77,81 @@ export class ParticleBurstPool {
         Math.sin(phi) * Math.sin(theta) * speed
       );
 
-      p.mesh.position.copy(position);
+      p.position.copy(position);
       p.baseScale = 0.65 + Math.random() * 0.95;
-      p.mesh.scale.setScalar(p.baseScale);
-      p.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      p.mesh.visible = true;
+      p.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
       p.age = 0;
       p.lifetime = 0.38 + Math.random() * 0.34;
     }
+    this.writeInstances();
   }
 
   public update(dt: number): void {
-    const toRelease: ParticleItem[] = [];
-
-    this.pool.forEachActive((p) => {
-      p.age += dt;
-      if (p.age >= p.lifetime) {
-        toRelease.push(p);
-        return;
-      }
-
-      p.velocity.y -= 6.5 * dt;
-      p.mesh.position.addScaledVector(p.velocity, dt);
-      p.mesh.rotation.x += dt * 5;
-      p.mesh.rotation.y += dt * 6;
-
-      const t = 1 - p.age / p.lifetime;
-      p.mesh.scale.setScalar(Math.max(0.01, p.baseScale * t));
-      p.material.opacity = t;
-    });
-
-    for (const item of toRelease) {
-      this.pool.release(item);
-    }
+    this.stepSeconds = dt;
+    this.pool.forEachActive(this.advance);
+    this.writeInstances();
   }
+
+  private readonly advance = (p: ParticleItem): void => {
+    const dt = this.stepSeconds;
+    p.age += dt;
+    if (p.age >= p.lifetime) {
+      this.pool.release(p);
+      return;
+    }
+
+    p.velocity.y -= 6.5 * dt;
+    p.position.addScaledVector(p.velocity, dt);
+    p.rotation.x += dt * 5;
+    p.rotation.y += dt * 6;
+  };
+
+  /** Packs the flying sparks into the first instances; the rest is not drawn. */
+  private writeInstances(): void {
+    this.mesh.count = 0;
+    this.pool.forEachActive(this.writeInstance);
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+    this.opacity.needsUpdate = true;
+  }
+
+  private readonly writeInstance = (p: ParticleItem): void => {
+    const index = this.mesh.count++;
+    const t = 1 - p.age / p.lifetime;
+    this.tmpScale.setScalar(Math.max(0.01, p.baseScale * t));
+    this.tmpQuaternion.setFromEuler(p.rotation);
+    this.tmpMatrix.compose(p.position, this.tmpQuaternion, this.tmpScale);
+    this.mesh.setMatrixAt(index, this.tmpMatrix);
+    this.mesh.setColorAt(index, p.color);
+    this.opacity.setX(index, t);
+  };
+
+  private createMesh(): THREE.InstancedMesh {
+    const geometry = new THREE.OctahedronGeometry(0.055, 0);
+    this.opacity.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('instanceOpacity', this.opacity);
+
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true });
+    material.onBeforeCompile = fadePerInstance;
+
+    const mesh = new THREE.InstancedMesh(geometry, material, MAX_PARTICLES);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Creates the colour buffer now, so the shader is compiled with it.
+    mesh.setColorAt(0, new THREE.Color());
+    mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    // Sparks fly all over the place; the mesh's bounds would cut them off at the view edge.
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+}
+
+/** three.js has per-instance colour but no per-instance opacity; this adds it. */
+function fadePerInstance(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float instanceOpacity;\nvarying float vOpacity;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpacity = instanceOpacity;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vOpacity;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vOpacity;');
 }
