@@ -162,6 +162,11 @@ export class SnowballLauncher {
     if (idx !== -1) this.targets.splice(idx, 1);
   }
 
+  /** Visits the position of every snowball in the air. Read only; do not keep the vectors. */
+  public forEachSnowball(visit: (position: THREE.Vector3) => void): void {
+    this.pool.forEachActive((sb) => visit(sb.group.position));
+  }
+
   public activateTurbo(durationSeconds = 7): void {
     this.turboRemaining = Math.max(this.turboRemaining, durationSeconds);
   }
