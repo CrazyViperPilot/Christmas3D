@@ -2,8 +2,14 @@ import * as THREE from 'three';
 import { DIFFICULTIES, DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
 import { buildGiftMesh, GiftManager, pickGiftPalette } from './Gift';
+import { disposeOwned, mergeParts, sharedGeometry, sharedMaterial, type MeshPart } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
 import { AimTarget, SnowballLauncher } from './SnowballLauncher';
+
+const HP_BAR_WIDTH = 2.08;
+const COAL = 0x1d2330;
+const GOLD = 0xffd166;
+const HAT = 0x7b2cbf;
 
 interface FlyingPart {
   obj: THREE.Object3D;
@@ -75,9 +81,9 @@ export class SnowmanBoss {
     this.headGroup = new THREE.Group();
     this.rootPivot.add(this.bottomGroup, this.middleGroup, this.headGroup);
 
-    this.buildBottomTier(this.bottomGroup);
-    this.buildMiddleTier(this.middleGroup);
-    this.buildHeadTier(this.headGroup);
+    buildBottomTier(this.bottomGroup);
+    buildMiddleTier(this.middleGroup);
+    buildHeadTier(this.headGroup);
 
     const megaPalette = pickGiftPalette('mega');
     this.megaGiftDisplay = buildGiftMesh(megaPalette.boxColor, megaPalette.ribbonColor, 0.72, 0.55);
@@ -87,19 +93,10 @@ export class SnowmanBoss {
     // Floating 3D boss health bar
     this.hpBarGroup = new THREE.Group();
     this.hpBarGroup.position.set(0, 5.75, 0);
-    const barBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.2, 0.26),
-      new THREE.MeshBasicMaterial({ color: 0x091a38 })
-    );
-    const barFrame = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.32, 0.36),
-      new THREE.MeshBasicMaterial({ color: 0xffd166 })
-    );
+    const barBg = buildBarLayer(HP_BAR_WIDTH + 0.12, 0.26, 0x091a38);
+    const barFrame = buildBarLayer(HP_BAR_WIDTH + 0.24, 0.36, 0xffd166);
     barFrame.position.z = -0.01;
-    this.hpBarFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.08, 0.18),
-      new THREE.MeshBasicMaterial({ color: 0xff5964 })
-    );
+    this.hpBarFill = buildBarLayer(HP_BAR_WIDTH, 0.18, 0xff5964);
     this.hpBarFill.position.z = 0.01;
     this.hpBarGroup.add(barFrame, barBg, this.hpBarFill);
     this.group.add(this.hpBarGroup);
@@ -313,6 +310,7 @@ export class SnowmanBoss {
       if (part.age >= 1.15) {
         this.particles.burst(part.obj.position, 'snow', 14);
         this.scene.remove(part.obj);
+        disposeOwned(part.obj);
         this.flyingParts.splice(i, 1);
       }
     }
@@ -321,116 +319,154 @@ export class SnowmanBoss {
   private clearFlyingParts(): void {
     for (const part of this.flyingParts) {
       this.scene.remove(part.obj);
+      disposeOwned(part.obj);
     }
     this.flyingParts.length = 0;
   }
 
   private updateHpBar(): void {
     const frac = Math.max(0.001, this.hp / this.maxHp);
-    this.hpBarFill.scale.x = frac;
-    this.hpBarFill.position.x = -1.04 * (1 - frac);
+    this.hpBarFill.scale.x = HP_BAR_WIDTH * frac;
+    this.hpBarFill.position.x = -0.5 * HP_BAR_WIDTH * (1 - frac);
     const mat = this.hpBarFill.material as THREE.MeshBasicMaterial;
     mat.color.setHex(frac > 0.55 ? 0x6ef3d6 : frac > 0.25 ? 0xffd166 : 0xff5964);
   }
+}
 
-  private buildBottomTier(parent: THREE.Group): void {
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.85 });
-    const base = new THREE.Mesh(new THREE.SphereGeometry(1.18, 16, 14), snowMat);
-    base.position.y = 1.02;
-    base.castShadow = true;
-    base.receiveShadow = true;
-    parent.add(base);
-  }
+/** Every layer has its own material, because the filling changes color with the health. */
+function buildBarLayer(width: number, height: number, color: number): THREE.Mesh {
+  const layer = new THREE.Mesh(
+    sharedGeometry('boss-bar', () => new THREE.PlaneGeometry(1, 1)),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  layer.scale.set(width, height, 1);
+  return layer;
+}
 
-  private buildMiddleTier(parent: THREE.Group): void {
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.85 });
-    const coalMat = new THREE.MeshStandardMaterial({ color: 0x1d2330, roughness: 0.7 });
-    const scarfMat = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.7 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.4 });
-    const twigMat = new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.9 });
+function snowMaterial(): THREE.Material {
+  return sharedMaterial('boss-snow', () => new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.85 }));
+}
 
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.86, 16, 14), snowMat);
-    torso.position.y = 2.45;
-    torso.castShadow = true;
-    parent.add(torso);
+/** Matte material for all merged accessories; their colors are painted into the vertices. */
+function trimMaterial(): THREE.Material {
+  return sharedMaterial(
+    'boss-trim',
+    () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })
+  );
+}
 
-    // Buttons
-    for (const y of [2.15, 2.48, 2.78]) {
-      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), coalMat);
-      btn.position.set(0, y, 0.82);
-      parent.add(btn);
-    }
+function buildSnowball(radius: number, y: number): THREE.Mesh {
+  const ball = new THREE.Mesh(
+    sharedGeometry('boss-snowball', () => new THREE.SphereGeometry(1, 16, 14)),
+    snowMaterial()
+  );
+  ball.scale.setScalar(radius);
+  ball.position.y = y;
+  ball.castShadow = true;
+  return ball;
+}
 
-    // Festive red-and-gold scarf
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.13, 8, 18), scarfMat);
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 3.12;
-    parent.add(scarf);
+function buildBottomTier(parent: THREE.Group): void {
+  const base = buildSnowball(1.18, 1.02);
+  base.receiveShadow = true;
+  parent.add(base);
+}
 
-    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.1), goldMat);
-    scarfTail.position.set(0.46, 2.74, 0.44);
-    scarfTail.rotation.z = -0.25;
-    parent.add(scarfTail);
+/** Torso with coal buttons, red-and-gold scarf and goofy waving twig arms. */
+function buildMiddleTier(parent: THREE.Group): void {
+  const trim = new THREE.Mesh(
+    sharedGeometry('boss-torso-trim', () =>
+      mergeParts([
+        ...[2.15, 2.48, 2.78].map(
+          (y): MeshPart => ({
+            geometry: new THREE.SphereGeometry(0.085, 8, 8),
+            position: [0, y, 0.82],
+            color: COAL,
+          })
+        ),
+        {
+          geometry: new THREE.TorusGeometry(0.56, 0.13, 8, 18),
+          position: [0, 3.12, 0],
+          rotation: [Math.PI / 2, 0, 0],
+          color: 0xe63946,
+        },
+        {
+          geometry: new THREE.BoxGeometry(0.24, 0.72, 0.1),
+          position: [0.46, 2.74, 0.44],
+          rotation: [0, 0, -0.25],
+          color: GOLD,
+        },
+        ...[-1, 1].map(
+          (side): MeshPart => ({
+            geometry: new THREE.CylinderGeometry(0.05, 0.08, 1.35, 7),
+            position: [side * 1.15, 2.8, 0.1],
+            rotation: [0, 0, -side * 0.95],
+            color: 0x5c361d,
+          })
+        ),
+      ])
+    ),
+    trimMaterial()
+  );
+  trim.castShadow = true;
+  parent.add(buildSnowball(0.86, 2.45), trim);
+}
 
-    // Goofy waving twig arms
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.35, 7), twigMat);
-      arm.position.set(side * 1.15, 2.8, 0.1);
-      arm.rotation.z = -side * 0.95;
-      arm.castShadow = true;
-      parent.add(arm);
-    }
-  }
+/** Head with big silly eyes, rosy cheeks, giant carrot nose and crooked wizard top hat. */
+function buildHeadTier(parent: THREE.Group): void {
+  const face = new THREE.Mesh(
+    sharedGeometry('boss-face', () =>
+      mergeParts([
+        ...[-1, 1].flatMap((side): MeshPart[] => [
+          {
+            geometry: new THREE.SphereGeometry(0.085, 8, 8),
+            position: [side * 0.2, 3.76, 0.54],
+            color: 0x101828,
+          },
+          {
+            geometry: new THREE.SphereGeometry(0.09, 8, 8),
+            position: [side * 0.34, 3.55, 0.46],
+            color: 0xff8fab,
+          },
+        ]),
+        {
+          geometry: new THREE.ConeGeometry(0.11, 0.65, 10),
+          position: [0, 3.6, 0.82],
+          rotation: [Math.PI / 2, 0, 0],
+          color: 0xff7b00,
+        },
+      ])
+    ),
+    trimMaterial()
+  );
+  parent.add(buildSnowball(0.62, 3.62), face);
 
-  private buildHeadTier(parent: THREE.Group): void {
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.85 });
-    const coalMat = new THREE.MeshStandardMaterial({ color: 0x101828, roughness: 0.7 });
-    const carrotMat = new THREE.MeshStandardMaterial({ color: 0xff7b00, roughness: 0.45 });
-    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.7 });
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0x7b2cbf, roughness: 0.6 });
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xffd166,
-      emissive: 0xffa600,
-      emissiveIntensity: 0.35,
-    });
+  const hatGroup = new THREE.Group();
+  hatGroup.position.set(0, 4.14, 0);
+  hatGroup.rotation.z = 0.14;
+  parent.add(hatGroup);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 14), snowMat);
-    head.position.y = 3.62;
-    head.castShadow = true;
-    parent.add(head);
-
-    // Big silly eyes & rosy cheeks
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), coalMat);
-      eye.position.set(side * 0.2, 3.76, 0.54);
-      parent.add(eye);
-
-      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), cheekMat);
-      cheek.position.set(side * 0.34, 3.55, 0.46);
-      parent.add(cheek);
-    }
-
-    // Giant carrot nose
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.65, 10), carrotMat);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.set(0, 3.6, 0.82);
-    parent.add(nose);
-
-    // Crooked purple-and-gold wizard top hat
-    const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 4.14, 0);
-    hatGroup.rotation.z = 0.14;
-    parent.add(hatGroup);
-
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.1, 16), hatMat);
-    hatGroup.add(brim);
-
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.54, 0.16, 16), goldMat);
-    band.position.y = 0.13;
-    hatGroup.add(band);
-
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.65, 16), hatMat);
-    crown.position.y = 0.46;
-    hatGroup.add(crown);
-  }
+  const hat = new THREE.Mesh(
+    sharedGeometry('boss-hat', () =>
+      mergeParts([
+        { geometry: new THREE.CylinderGeometry(0.84, 0.84, 0.1, 16), color: HAT },
+        {
+          geometry: new THREE.CylinderGeometry(0.46, 0.52, 0.65, 16),
+          position: [0, 0.46, 0],
+          color: HAT,
+        },
+      ])
+    ),
+    trimMaterial()
+  );
+  const band = new THREE.Mesh(
+    sharedGeometry('boss-hat-band', () => new THREE.CylinderGeometry(0.52, 0.54, 0.16, 16)),
+    sharedMaterial(
+      'boss-hat-band',
+      () =>
+        new THREE.MeshStandardMaterial({ color: GOLD, emissive: 0xffa600, emissiveIntensity: 0.35 })
+    )
+  );
+  band.position.y = 0.13;
+  hatGroup.add(hat, band);
 }

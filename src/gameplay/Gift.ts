@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeOwned, mergeParts, sharedGeometry, sharedMaterial } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
 
 export type GiftType = 'normal' | 'gold' | 'mega';
@@ -35,7 +36,7 @@ export function pickGiftPalette(type: GiftType): GiftVisualPalette {
 
 /**
  * Reusable stylized 3D gift mesh builder used by both goblins (overhead carry)
- * and dropped collectible gifts.
+ * and dropped collectible gifts. All gifts share their geometry in unit size.
  */
 export function buildGiftMesh(
   boxColor: number,
@@ -45,51 +46,56 @@ export function buildGiftMesh(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const boxMat = new THREE.MeshStandardMaterial({
-    color: boxColor,
-    roughness: 0.36,
-    metalness: emissiveGlow > 0 ? 0.45 : 0.08,
-    emissive: emissiveGlow > 0 ? boxColor : 0x000000,
-    emissiveIntensity: emissiveGlow,
-  });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), boxMat);
+  const box = new THREE.Mesh(
+    sharedGeometry('gift-box', () => new THREE.BoxGeometry(1, 1, 1)),
+    giftMaterial('box', boxColor, emissiveGlow)
+  );
+  box.scale.setScalar(size);
   box.castShadow = true;
   box.receiveShadow = true;
-  group.add(box);
 
-  const ribbonMat = new THREE.MeshStandardMaterial({
-    color: ribbonColor,
-    roughness: 0.25,
-    metalness: 0.35,
-    emissive: emissiveGlow > 0 ? ribbonColor : 0x000000,
-    emissiveIntensity: emissiveGlow * 0.5,
-  });
-
-  const bandA = new THREE.Mesh(
-    new THREE.BoxGeometry(size * 1.04, size * 1.04, size * 0.2),
-    ribbonMat
+  const ribbon = new THREE.Mesh(
+    sharedGeometry('gift-ribbon', buildRibbonGeometry),
+    giftMaterial('ribbon', ribbonColor, emissiveGlow)
   );
-  const bandB = new THREE.Mesh(
-    new THREE.BoxGeometry(size * 0.2, size * 1.04, size * 1.04),
-    ribbonMat
-  );
-  group.add(bandA, bandB);
+  ribbon.scale.setScalar(size);
 
-  // Festive dual-loop bow on top
-  const loopGeo = new THREE.TorusGeometry(size * 0.14, size * 0.045, 7, 12);
-  const leftLoop = new THREE.Mesh(loopGeo, ribbonMat);
-  leftLoop.position.set(-size * 0.13, size * 0.56, 0);
-  leftLoop.rotation.set(0.3, 0.2, 0.55);
-
-  const rightLoop = new THREE.Mesh(loopGeo, ribbonMat);
-  rightLoop.position.set(size * 0.13, size * 0.56, 0);
-  rightLoop.rotation.set(0.3, -0.2, -0.55);
-
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(size * 0.09, 8, 8), ribbonMat);
-  knot.position.y = size * 0.53;
-  group.add(leftLoop, rightLoop, knot);
-
+  group.add(box, ribbon);
   return group;
+}
+
+function giftMaterial(part: 'box' | 'ribbon', color: number, glow: number): THREE.Material {
+  const isBox = part === 'box';
+  return sharedMaterial(
+    `gift-${part}-${color}-${glow}`,
+    () =>
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: isBox ? 0.36 : 0.25,
+        metalness: isBox ? (glow > 0 ? 0.45 : 0.08) : 0.35,
+        emissive: glow > 0 ? color : 0x000000,
+        emissiveIntensity: isBox ? glow : glow * 0.5,
+      })
+  );
+}
+
+/** Two crossed bands and a festive dual-loop bow on top, for a box of size 1. */
+function buildRibbonGeometry(): THREE.BufferGeometry {
+  return mergeParts([
+    { geometry: new THREE.BoxGeometry(1.04, 1.04, 0.2) },
+    { geometry: new THREE.BoxGeometry(0.2, 1.04, 1.04) },
+    {
+      geometry: new THREE.TorusGeometry(0.14, 0.045, 7, 12),
+      position: [-0.13, 0.56, 0],
+      rotation: [0.3, 0.2, 0.55],
+    },
+    {
+      geometry: new THREE.TorusGeometry(0.14, 0.045, 7, 12),
+      position: [0.13, 0.56, 0],
+      rotation: [0.3, -0.2, -0.55],
+    },
+    { geometry: new THREE.SphereGeometry(0.09, 8, 8), position: [0, 0.53, 0] },
+  ]);
 }
 
 export class Gift {
@@ -134,15 +140,20 @@ export class Gift {
     // Ground beacon ring so girls immediately spot dropped gifts ready for the Star Lasso
     const ringColor = type === 'gold' ? 0xffd166 : type === 'mega' ? 0xff5964 : 0x7df2ff;
     this.glowRing = new THREE.Mesh(
-      new THREE.RingGeometry(this.size * 0.72, this.size * 0.94, 20),
-      new THREE.MeshBasicMaterial({
-        color: ringColor,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.65,
-        depthWrite: false,
-      })
+      sharedGeometry('gift-glow-ring', () => new THREE.RingGeometry(0.72, 0.94, 20)),
+      sharedMaterial(
+        `gift-glow-ring-${ringColor}`,
+        () =>
+          new THREE.MeshBasicMaterial({
+            color: ringColor,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false,
+          })
+      )
     );
+    this.glowRing.scale.setScalar(this.size);
     this.glowRing.rotation.x = -Math.PI / 2;
     this.glowRing.visible = false;
     this.group.add(this.glowRing);
@@ -186,7 +197,7 @@ export class Gift {
       this.meshGroup.position.y = 0.08 + bob;
       this.meshGroup.rotation.y += dt * 1.4;
 
-      const ringPulse = 1 + Math.sin(elapsed * 4 + this.restPhase) * 0.12;
+      const ringPulse = this.size * (1 + Math.sin(elapsed * 4 + this.restPhase) * 0.12);
       this.glowRing.scale.set(ringPulse, ringPulse, 1);
 
       if (this.type === 'gold' || this.type === 'mega') {
@@ -275,13 +286,13 @@ export class GiftManager {
     const idx = this.gifts.indexOf(gift);
     if (idx !== -1) {
       this.gifts.splice(idx, 1);
-      this.group.remove(gift.group);
+      this.discard(gift);
     }
   }
 
   public clearAll(): void {
     for (const g of this.gifts) {
-      this.group.remove(g.group);
+      this.discard(g);
     }
     this.gifts.length = 0;
   }
@@ -291,9 +302,14 @@ export class GiftManager {
       const g = this.gifts[i];
       const alive = g.update(dt, elapsed, this.particles);
       if (!alive) {
-        this.group.remove(g.group);
+        this.discard(g);
         this.gifts.splice(i, 1);
       }
     }
+  }
+
+  private discard(gift: Gift): void {
+    this.group.remove(gift.group);
+    disposeOwned(gift.group);
   }
 }
