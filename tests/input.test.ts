@@ -236,7 +236,7 @@ describe('VR-Tastatur', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     keyboard = new VRKeyboard(onOpenChanged);
-    keyboard.open({ title: 'Test', onSave, onCancel });
+    keyboard.open({ title: () => 'Test', onSave, onCancel });
   });
   afterEach(() => keyboard.close());
 
@@ -255,7 +255,7 @@ describe('VR-Tastatur', () => {
     const opened = new VRKeyboard((open) => input.setTextEntryActive(open));
     input.setDesktopEnabled(true);
     input.setUIClickInterceptor(() => {
-      opened.open({ title: 'Test', onSave, onCancel });
+      opened.open({ title: () => 'Test', onSave, onCancel });
       return true;
     });
     press('Space', ' ');

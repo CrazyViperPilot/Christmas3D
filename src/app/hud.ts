@@ -1,0 +1,107 @@
+import { i18n } from '../i18n';
+import { DiegeticHUD } from '../ui/DiegeticHUD';
+import type { Dom } from './dom';
+import type { GameSystems } from './GameContext';
+
+function formatTimer(seconds: number): string {
+  const total = Math.max(0, Math.ceil(seconds));
+  const rest = total % 60;
+  return `${Math.floor(total / 60)}:${rest.toString().padStart(2, '0')}`;
+}
+
+/** Live round numbers and hints: on the wooden sign in 3D and in the bar at the top of the browser. */
+export class Hud {
+  private readonly dom: Dom;
+  private readonly systems: GameSystems;
+  private readonly sign = new DiegeticHUD();
+  private hint: () => string = () => i18n.t.signReadyHint;
+  private lastDisplayedSecond = -1;
+
+  constructor(dom: Dom, systems: GameSystems) {
+    this.dom = dom;
+    this.systems = systems;
+    systems.engine.scene.add(this.sign.group);
+    i18n.onChange(() => this.refresh());
+  }
+
+  /** Shows a hint on the wooden sign. A function, so that it can follow a language switch. */
+  public showHint(text: () => string): void {
+    this.hint = text;
+    this.refresh();
+  }
+
+  public refresh(): void {
+    const { store, score, waves, gifts, audio } = this.systems;
+    const { hudPlayer, hudPhase, hudHits } = this.dom;
+    const t = i18n.t;
+    const active = store.getActivePlayer();
+    const saved = score.getGiftsSaved();
+    const combo = score.getCombo();
+    const inRound = waves.isRunning();
+    const timeRemainingSec = inRound ? waves.getTimeRemainingSeconds() : undefined;
+    const playerName = `${active.icon} ${active.name}`;
+
+    hudPlayer.textContent = playerName;
+    hudPlayer.style.borderColor = active.color;
+    hudPhase.textContent =
+      timeRemainingSec === undefined
+        ? this.getScreenLabel()
+        : `${waves.getPhaseLabel()} • ${formatTimer(timeRemainingSec)}`;
+    hudHits.textContent = `${t.hudPoints}: ${score.getScore()} • ${t.hudSleigh}: ${saved} • ${
+      t.hudCombo
+    }: ${combo > 1 ? `x${combo}` : '-'}`;
+
+    this.dom.btnMute.textContent = audio.isMuted() ? t.hudSoundOff : t.hudSoundOn;
+    this.dom.btnLangHud.textContent = t.menuLanguageButton;
+    this.dom.btnMenu3D.textContent = t.hudMenu3D;
+    this.dom.btnBoss.textContent = t.hudBossBtn;
+    this.dom.btnHudVR.textContent = t.btnHudVR;
+
+    this.sign.updateState({
+      title: inRound ? waves.getPhaseLabel().toUpperCase() : t.appTitleUpper,
+      playerName,
+      goblinsHit: score.getGoblinsHit(),
+      giftsInSnow: gifts.getActiveCount(),
+      giftsSaved: saved,
+      score: score.getScore(),
+      combo,
+      timeRemainingSec,
+      statusHint: this.hint(),
+    });
+  }
+
+  /** Crosshair, boss button and hand tools of the browser view follow the current screen. */
+  public updateVisibility(): void {
+    const { engine, stateMachine, launcher, lasso } = this.systems;
+    if (engine.isInXR()) return;
+
+    const { state } = stateMachine;
+    const inRound = state === 'PLAYING' || state === 'BOSS';
+    const landingOpen = !this.dom.overlay.classList.contains('hidden');
+    const toolsInHand = (inRound || state === 'TUTORIAL') && !landingOpen;
+    this.dom.crosshair.classList.toggle('hidden', !toolsInHand);
+    this.dom.btnBoss.classList.toggle('hidden', !inRound);
+    launcher.toolGroup.visible = toolsInHand;
+    lasso.toolGroup.visible = toolsInHand;
+  }
+
+  /** Redraws only when the displayed second changes. */
+  public update(): void {
+    if (!this.systems.waves.isRunning()) return;
+    const second = Math.ceil(this.systems.waves.getTimeRemainingSeconds());
+    if (second === this.lastDisplayedSecond) return;
+    this.lastDisplayedSecond = second;
+    this.refresh();
+  }
+
+  private getScreenLabel(): string {
+    switch (this.systems.stateMachine.state) {
+      case 'PASS_HEADSET':
+        return i18n.t.hudPassHeadset;
+      case 'ROUND_END':
+        return i18n.t.hudRoundDone;
+      default:
+        return i18n.t.hudMainMenu;
+    }
+  }
+}

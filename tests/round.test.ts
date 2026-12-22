@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import type { RoundResult } from '../src/gameplay/ScoreManager';
+import type { RoundResult } from '../src/core/types';
 import { createRound, type RoundHarness } from './helpers/round';
 
 /** Drops a present in front of the player and gives it a second to land. */

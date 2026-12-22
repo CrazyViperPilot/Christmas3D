@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { i18n } from '../src/core/I18n';
-import type { RoundResult } from '../src/gameplay/ScoreManager';
+import { i18n } from '../src/i18n';
+import type { RoundResult } from '../src/core/types';
 import { MAX_PROFILES, normalizeSave, ProfileStore } from '../src/persistence/ProfileStore';
 import { MainMenuUI } from '../src/ui/MainMenuUI';
 
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function roundResult(score: number): RoundResult {
-  return { score, giftsSaved: 4, difficulty: 'pro', award: { title: 'Lasso' } } as RoundResult;
+  return { score, giftsSaved: 4, difficulty: 'pro', awardId: 'lasso-queen' } as RoundResult;
 }
 
 describe('normalizeSave', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { i18n } from '../core/I18n';
+import { i18n } from '../i18n';
 import { PLAYER_COLORS, PLAYER_ICONS } from '../persistence/ProfileStore';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
@@ -29,7 +29,7 @@ const PL_ROWS: string[][] = [
 export class VRKeyboard {
   public readonly panel: VRPanel;
 
-  private title = '';
+  private title = (): string => i18n.t.kbNewTitle;
   private text = '';
   private selectedIcon: string = PLAYER_ICONS[0];
   private selectedColor: string = PLAYER_COLORS[0];
@@ -81,7 +81,7 @@ export class VRKeyboard {
   }
 
   public open(options: {
-    title: string;
+    title: () => string;
     initialName?: string;
     initialIcon?: string;
     initialColor?: string;
@@ -136,7 +136,7 @@ export class VRKeyboard {
     const isPolish = i18n.language === 'pl';
     const rows = isPolish ? PL_ROWS : DE_ROWS;
 
-    this.panel.drawBackground(this.title || t.kbNewTitle, t.kbSubtitle);
+    this.panel.drawBackground(this.title(), t.kbSubtitle);
     const ctx = this.panel.getContext();
 
     // Name input preview box
