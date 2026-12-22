@@ -8,6 +8,9 @@ export type UpdateGroup = 'always' | 'gameplay';
 
 const DESKTOP_FOV = 70;
 
+/** `declined`: the browser asked for permission and the answer was no. */
+export type XRStartResult = 'started' | 'declined' | 'failed';
+
 export class Engine {
   public readonly canvas: HTMLCanvasElement;
   public readonly renderer: THREE.WebGLRenderer;
@@ -126,20 +129,20 @@ export class Engine {
     }
   }
 
-  public async enterVR(): Promise<boolean> {
+  public async enterVR(): Promise<XRStartResult> {
     return this.startXRSession('immersive-vr', 'vr');
   }
 
-  public async enterAR(): Promise<boolean> {
+  public async enterAR(): Promise<XRStartResult> {
     return this.startXRSession('immersive-ar', 'ar');
   }
 
   private async startXRSession(
     xrMode: 'immersive-vr' | 'immersive-ar',
     eventMode: 'vr' | 'ar'
-  ): Promise<boolean> {
-    if (!navigator.xr) return false;
-    if (this.currentSession) return this.isInXR();
+  ): Promise<XRStartResult> {
+    if (!navigator.xr) return 'failed';
+    if (this.currentSession) return this.isInXR() ? 'started' : 'failed';
 
     let session: XRSession | null = null;
     try {
@@ -158,11 +161,15 @@ export class Engine {
       await this.renderer.xr.setSession(session);
       this.sessionAnnounced = true;
       this.bus.emit('xr:session-start', { mode: eventMode });
-      return true;
+      return 'started';
     } catch (error) {
       console.error(`Konnte WebXR ${eventMode.toUpperCase()}-Session nicht starten:`, error);
-      if (session) await this.abandonSession(session);
-      return false;
+      if (session) {
+        await this.abandonSession(session);
+        return 'failed';
+      }
+      const declined = error instanceof DOMException && error.name === 'NotAllowedError';
+      return declined ? 'declined' : 'failed';
     }
   }
 

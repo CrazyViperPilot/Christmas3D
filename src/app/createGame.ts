@@ -32,7 +32,6 @@ export function createGame(dom: Dom): GameContext {
   const systems = createSystems(dom.canvas);
   const { bus, store, audio, engine } = systems;
 
-  const hud = new Hud(dom, systems);
   const landing = new Landing(dom, store, bus, {
     onEnterDesktop: () => screens.enterDesktop(),
     onStartXR: (mode) => void screens.startXR(mode),
@@ -42,6 +41,7 @@ export function createGame(dom: Dom): GameContext {
     },
     onFirstGesture: () => audio.unlockFromGesture(),
   });
+  const hud: Hud = new Hud(dom, systems, landing);
   const screens: ScreenFlow = new ScreenFlow(systems, hud, landing);
   const ctx: GameContext = { ...systems, hud, screens, menu: screens.menu };
 

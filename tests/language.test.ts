@@ -114,6 +114,13 @@ describe('Standardnamen', () => {
     i18n.setLanguage('pl');
     expect(names(new ProfileStore())).toEqual(['Graczka 2', 'Spielerin Zoe']);
   });
+
+  it('halten „007“ für einen eigenen Namen', () => {
+    const store = new ProfileStore();
+    store.createPlayer('Spielerin 007');
+    i18n.setLanguage('pl');
+    expect(names(store)).toEqual(['Graczka 1', 'Graczka 2', 'Spielerin 007']);
+  });
 });
 
 describe('Startseite', () => {
@@ -165,17 +172,18 @@ describe('Startseite', () => {
 
 describe('Gescheiterter VR-Start', () => {
   const failure = 'Die Brille antwortet nicht. Versuch es nochmal!';
+  const declined = 'Die Erlaubnis fehlt. Drück nochmal und wähle „Zulassen“!';
 
   it('steht auf der Startseite, bis es wieder versucht wird', async () => {
     const { ctx, dom } = createTestGame();
-    const enterVR = vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue(false);
+    const enterVR = vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue('failed');
     await ctx.screens.startXR('vr');
     expect(dom.xrStatus.textContent).toBe(failure);
     i18n.setLanguage('pl');
     expect(dom.xrStatus.textContent).toBe('Gogle nie odpowiadają. Spróbuj jeszcze raz!');
     i18n.setLanguage('de');
 
-    enterVR.mockResolvedValue(true);
+    enterVR.mockResolvedValue('started');
     const second = ctx.screens.startXR('vr');
     expect(dom.xrStatus.textContent).not.toBe(failure);
     await second;
@@ -186,7 +194,7 @@ describe('Gescheiterter VR-Start', () => {
     vi.useFakeTimers();
     const { ctx, dom } = createTestGame();
     ctx.screens.enterDesktop();
-    vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue(false);
+    vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue('failed');
     await ctx.screens.startXR('vr');
     expect(dom.hudNotice.textContent).toBe(failure);
     expect(dom.hudNotice.classList.contains('hidden')).toBe(false);
@@ -196,9 +204,59 @@ describe('Gescheiterter VR-Start', () => {
 
   it('meldet nichts, wenn nur zweimal gedrückt wurde', async () => {
     const { ctx, dom } = createTestGame();
-    const enterVR = vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue(true);
+    const enterVR = vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue('started');
     await Promise.all([ctx.screens.startXR('vr'), ctx.screens.startXR('vr')]);
     expect(enterVR).toHaveBeenCalledOnce();
     expect(dom.xrStatus.textContent).not.toBe(failure);
+  });
+
+  it('nennt eine abgelehnte Erlaubnis beim Namen', async () => {
+    const { ctx, dom } = createTestGame();
+    vi.spyOn(ctx.engine, 'enterVR').mockResolvedValue('declined');
+    await ctx.screens.startXR('vr');
+    expect(dom.xrStatus.textContent).toBe(declined);
+    i18n.setLanguage('pl');
+    expect(dom.xrStatus.textContent).toBe('Brakuje zgody. Naciśnij jeszcze raz i wybierz „Zezwól”!');
+    i18n.setLanguage('de');
+
+    ctx.screens.enterDesktop();
+    await ctx.screens.startXR('vr');
+    expect(dom.hudNotice.textContent).toBe(declined);
+  });
+
+  it('erlaubt nach einem unerwarteten Fehler einen neuen Versuch', async () => {
+    const { ctx } = createTestGame();
+    const enterVR = vi.spyOn(ctx.engine, 'enterVR').mockRejectedValueOnce(new Error('kaputt'));
+    await ctx.screens.startXR('vr').catch(() => undefined);
+    enterVR.mockResolvedValue('started');
+    await ctx.screens.startXR('vr');
+    expect(ctx.menu.panel.isVisible()).toBe(true);
+  });
+});
+
+describe('Ergebnis des VR-Starts', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const start = async (requestSession: () => Promise<unknown>) => {
+    const { ctx } = createTestGame();
+    (ctx.engine.renderer.xr as any).setSession = async () => undefined;
+    vi.stubGlobal('navigator', { xr: { requestSession } });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    return ctx.engine.enterVR();
+  };
+  const refusal = () => new DOMException('Nein', 'NotAllowedError');
+
+  it('unterscheidet gestartet, abgelehnt und gescheitert', async () => {
+    expect(await start(async () => ({}))).toBe('started');
+    expect(await start(() => Promise.reject(refusal()))).toBe('declined');
+    expect(await start(() => Promise.reject(new Error('kaputt')))).toBe('failed');
+  });
+
+  it('hält einen Fehler nach erteilter Erlaubnis nicht für eine Ablehnung', async () => {
+    const { ctx } = createTestGame();
+    (ctx.engine.renderer.xr as any).setSession = () => Promise.reject(refusal());
+    vi.stubGlobal('navigator', { xr: { requestSession: async () => ({ end: async () => undefined }) } });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await ctx.engine.enterVR()).toBe('failed');
   });
 });
