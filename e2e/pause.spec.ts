@@ -38,6 +38,10 @@ async function setVisibility(page: Page, state: string): Promise<void> {
     .toBe(state);
 }
 
+/** A panel ignores the first moment after opening; slow test machines need longer for it. */
+const waitForButtons = (page: Page): Promise<unknown> =>
+  page.waitForFunction(() => !window.__game!.screens.opening.isGuarded());
+
 /** Points a controller at a panel button and pulls its trigger. */
 async function clickInVR(page: Page, hand: 'left' | 'right', buttonId: string): Promise<void> {
   await page.evaluate(
@@ -54,6 +58,7 @@ async function clickInVR(page: Page, hand: 'left' | 'right', buttonId: string): 
     },
     [hand, buttonId] as const
   );
+  await waitForButtons(page);
   await page.waitForTimeout(400);
   for (const value of [1, 0]) {
     await page.evaluate(
@@ -108,6 +113,18 @@ test('Brille ab im Menü öffnet keine Pause', async ({ page }) => {
   await setVisibility(page, 'visible');
   await page.waitForTimeout(300);
   expect(await status(page)).toMatchObject({ panel: false, paused: false, state: 'MENU' });
+});
+
+test('nach dem VR-Start steht das Menü auf Augenhöhe', async ({ page }) => {
+  await page.addInitScript(QUEST_EMULATOR);
+  await openGame(page);
+  await page.evaluate(() => {
+    (window as any).__quest.position.set(0, 1.2, 0);
+    return window.__game!.startXR('vr');
+  });
+  const menuHeight = () =>
+    page.evaluate(() => window.__game!.mainMenuUI.panel.group.position.y);
+  await expect.poll(menuHeight).toBeCloseTo(1.15, 2);
 });
 
 test('am PC: ESC hält an, ein Klick auf „Menü“ beendet die Runde', async ({ page }) => {

@@ -25,8 +25,8 @@ export function connectShortcuts(ctx: GameContext, dom: Dom): void {
 
   const goBack = (): void => {
     if (landingOpen()) screens.enterDesktop();
-    else if (stateMachine.state === 'TUTORIAL') screens.openMainMenu();
-    else screens.showLanding();
+    else if (ctx.menu.panel.isVisible()) screens.showLanding();
+    else screens.openMainMenu();
   };
 
   window.addEventListener('keydown', (e) => {
