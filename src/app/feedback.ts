@@ -30,12 +30,16 @@ export function connectFeedback(ctx: GameContext): void {
   });
 
   bus.on('boss:hit', ({ hpRemaining, stage, stagePopped }) => {
+    // The text about the victory follows at once and in the same place
+    const isLastHit = hpRemaining === 0;
     boss.getPopupPosition(position);
     if (stagePopped) {
       input.pulseLauncherHaptic(0.75, 120);
       input.pulseLassoHaptic(0.55, 100);
-      popups.spawn(position, stage === 2 ? i18n.t.popupBossHat : i18n.t.popupBossBall, COLORS.pink, 1.35);
-    } else {
+      if (!isLastHit) {
+        popups.spawn(position, stage === 2 ? i18n.t.popupBossHat : i18n.t.popupBossBall, COLORS.pink, 1.35);
+      }
+    } else if (!isLastHit) {
       popups.spawn(position, i18n.t.popupBoing, COLORS.ice, 1.0);
     }
 
