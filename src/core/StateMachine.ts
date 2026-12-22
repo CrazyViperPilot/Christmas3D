@@ -1,6 +1,6 @@
 import { EventBus } from './EventBus';
 
-export type GameState = 'MENU' | 'PLAYING' | 'BOSS' | 'ROUND_END' | 'PASS_HEADSET';
+export type GameState = 'MENU' | 'TUTORIAL' | 'PLAYING' | 'BOSS' | 'ROUND_END' | 'PASS_HEADSET';
 
 export class StateMachine {
   private current: GameState = 'MENU';

@@ -1,5 +1,5 @@
 import { DifficultyId } from '../core/Config';
-import type { RoundResult } from '../gameplay/ScoreManager';
+import type { RoundResult } from '../core/types';
 import {
   defaultPlayerName,
   GameMode,
@@ -183,7 +183,7 @@ export class ProfileStore {
       score: result.score,
       giftsSaved: result.giftsSaved,
       difficulty: result.difficulty,
-      awardTitle: result.award.title,
+      awardId: result.awardId,
       dateIso: new Date().toISOString(),
     };
 
