@@ -8,6 +8,7 @@ import {
   normalizeSave,
   PersistedData,
   PlayerProfile,
+  StickerId,
   TeamProgress,
 } from './saveFormat';
 
@@ -105,6 +106,18 @@ export class ProfileStore {
 
     this.save();
     return profile;
+  }
+
+  /** Puts stickers into a player's album and returns only those she did not have yet. */
+  public unlockStickers(playerId: string, ids: StickerId[]): StickerId[] {
+    const profile = this.data.profiles.find((p) => p.id === playerId);
+    if (!profile) return [];
+    const added = [...new Set(ids)].filter((id) => !profile.stickers.includes(id));
+    if (added.length > 0) {
+      profile.stickers.push(...added);
+      this.save();
+    }
+    return added;
   }
 
   /** Removes a profile but keeps its entries on the leaderboard. The last profile stays. */

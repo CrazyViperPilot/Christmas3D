@@ -15,6 +15,8 @@ export interface PlayerProfile {
   bestScorePro: number;
   totalGiftsSaved: number;
   roundsPlayed: number;
+  /** Collected album stickers, oldest first. */
+  stickers: StickerId[];
 }
 
 export interface HighscoreEntry {
@@ -45,6 +47,23 @@ export interface PersistedData {
   highscores: HighscoreEntry[];
   teamProgress: TeamProgress;
 }
+
+/** Stickers of the album in display order. */
+export const STICKER_IDS = [
+  'first-round',
+  'first-gift',
+  'gifts-10',
+  'gifts-50',
+  'gold-1',
+  'gold-3',
+  'combo-5',
+  'combo-10',
+  'boss',
+  'mega',
+  'rounds-10',
+  'team',
+] as const;
+export type StickerId = (typeof STICKER_IDS)[number];
 
 export const PLAYER_ICONS = ['❄️', '⭐', '🦌', '🍬', '💖', '👑'] as const;
 export const PLAYER_COLORS = [
@@ -78,6 +97,7 @@ export function newProfile(id: string, name: string, index: number): PlayerProfi
     bestScorePro: 0,
     totalGiftsSaved: 0,
     roundsPlayed: 0,
+    stickers: [],
   };
 }
 
@@ -127,6 +147,7 @@ function normalizeProfiles(list: unknown[]): PlayerProfile[] {
       bestScorePro: asCount(p.bestScorePro),
       totalGiftsSaved: asCount(p.totalGiftsSaved),
       roundsPlayed: asCount(p.roundsPlayed),
+      stickers: asStickers(p.stickers),
     };
   });
 }
@@ -193,6 +214,11 @@ function toNumber(value: unknown): number | null {
 
 function asCount(value: unknown): number {
   return Math.max(0, toNumber(value) ?? 0);
+}
+
+function asStickers(value: unknown): StickerId[] {
+  const known = asArray(value).filter((id): id is StickerId => STICKER_IDS.includes(id as StickerId));
+  return [...new Set(known)];
 }
 
 function asDifficulty(value: unknown): DifficultyId {
