@@ -33,10 +33,12 @@ export class VRKeyboard {
   private text = '';
   private selectedIcon: string = PLAYER_ICONS[0];
   private selectedColor: string = PLAYER_COLORS[0];
+  private readonly onOpenChanged: (open: boolean) => void;
   private onSaveCallback: ((res: VRKeyboardResult) => void) | null = null;
   private onCancelCallback: (() => void) | null = null;
 
-  constructor() {
+  constructor(onOpenChanged: (open: boolean) => void = () => undefined) {
+    this.onOpenChanged = onOpenChanged;
     this.panel = new VRPanel({
       name: 'VRKeyboardPanel',
       widthMeters: 2.15,
@@ -53,7 +55,10 @@ export class VRKeyboard {
 
     // Convenience: allow real physical keyboard typing (DE + PL letters) on Desktop!
     window.addEventListener('keydown', (e) => {
-      if (!this.panel.isVisible()) return;
+      // Already used: this may be the very space bar press that opened the keyboard.
+      if (e.defaultPrevented || !this.panel.isVisible()) return;
+      // Leave browser shortcuts alone, but not AltGr letters (reported as Ctrl+Alt).
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) return;
       if (e.key === 'Backspace') {
         e.preventDefault();
         this.text = this.text.slice(0, -1);
@@ -68,9 +73,9 @@ export class VRKeyboard {
         e.key.length === 1 &&
         /^[a-zA-ZäöüÄÖÜßąćęłńóśźżĄĆĘŁŃÓŚŹŻ0-9 -]$/.test(e.key)
       ) {
-        if (this.text.length < 14) {
-          this.appendChar(e.key);
-        }
+        // Otherwise the space bar would also press a focused HUD button.
+        e.preventDefault();
+        this.appendChar(e.key);
       }
     });
   }
@@ -89,12 +94,18 @@ export class VRKeyboard {
     this.selectedColor = options.initialColor ?? PLAYER_COLORS[0];
     this.onSaveCallback = options.onSave;
     this.onCancelCallback = options.onCancel;
-    this.panel.setVisible(true);
+    this.setOpen(true);
     this.panel.redraw();
   }
 
   public close(): void {
-    this.panel.setVisible(false);
+    this.setOpen(false);
+  }
+
+  private setOpen(open: boolean): void {
+    const changed = this.panel.isVisible() !== open;
+    this.panel.setVisible(open);
+    if (changed) this.onOpenChanged(open);
   }
 
   private appendChar(ch: string): void {
@@ -107,7 +118,7 @@ export class VRKeyboard {
   private submit(): void {
     const cleaned = this.text.trim();
     if (cleaned.length === 0) return;
-    this.panel.setVisible(false);
+    this.close();
     this.onSaveCallback?.({
       name: cleaned,
       icon: this.selectedIcon,
@@ -116,7 +127,7 @@ export class VRKeyboard {
   }
 
   private cancel(): void {
-    this.panel.setVisible(false);
+    this.close();
     this.onCancelCallback?.();
   }
 
