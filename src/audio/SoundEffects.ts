@@ -161,6 +161,14 @@ export class SoundEffects {
     }
   }
 
+  /** Soft wind chime from above: look up! */
+  public starAppeared(): void {
+    const chime = [1567.98, 2093, 2637, 3135.96];
+    for (let i = 0; i < chime.length; i++) {
+      this.playTone(chime[i], chime[i], 0.7, 'sine', 0.1 - i * 0.012, i * 0.11);
+    }
+  }
+
   /** The shooting star glides down into the lasso and rings out. */
   public starCaught(): void {
     this.playTone(2637, 1046.5, 0.3, 'sine', 0.18);
