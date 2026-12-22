@@ -6,6 +6,9 @@ export type ControllerRole = 'launcher' | 'lasso';
 /** A on the right and X on the left controller (WebXR "xr-standard" mapping). */
 const PAUSE_BUTTON_INDEX = 4;
 
+/** The same colors as the hands in the pictures of the introduction. */
+const MITTEN_COLORS: Record<ControllerRole, number> = { launcher: 0xe63946, lasso: 0x2f7fe0 };
+
 interface HapticActuatorLike {
   pulse?: (value: number, duration: number) => Promise<boolean> | void;
 }
@@ -28,6 +31,7 @@ interface TrackedController {
   pauseHeld: boolean;
   laserLine: THREE.Line;
   mittenGroup: THREE.Group;
+  mittenMaterial: THREE.MeshStandardMaterial;
 }
 
 export interface XRControllerCallbacks {
@@ -71,7 +75,9 @@ export class XRControllers {
       const laserLine = this.createLaserLine(i === 0 ? 0x6ef3d6 : 0xffd166);
       raySpace.add(laserLine);
 
-      const mittenGroup = this.createWinterMitten(i === 0 ? 0xe63946 : 0x38b6ff);
+      // The role decides about the color, see refreshHandLooks.
+      const mittenMaterial = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+      const mittenGroup = this.createWinterMitten(mittenMaterial);
       gripSpace.add(mittenGroup);
 
       playerRig.add(raySpace);
@@ -90,6 +96,7 @@ export class XRControllers {
         pauseHeld: false,
         laserLine,
         mittenGroup,
+        mittenMaterial,
       };
 
       raySpace.addEventListener('connected', (event) => {
@@ -155,7 +162,7 @@ export class XRControllers {
       this.controllers.push(tracked);
     }
 
-    this.refreshLaserColors();
+    this.refreshHandLooks();
   }
 
   public setHandedness(handedness: Handedness): void {
@@ -224,7 +231,7 @@ export class XRControllers {
   }
 
   private handleRolesChanged(): void {
-    this.refreshLaserColors();
+    this.refreshHandLooks();
     this.callbacks.onRolesChanged();
   }
 
@@ -255,11 +262,12 @@ export class XRControllers {
     };
   }
 
-  private refreshLaserColors(): void {
+  private refreshHandLooks(): void {
     for (const c of this.controllers) {
       const role = this.getRoleForController(c);
       const mat = c.laserLine.material as THREE.LineBasicMaterial;
       mat.color.setHex(role === 'launcher' ? 0x80f5ff : 0xffd166);
+      c.mittenMaterial.color.setHex(MITTEN_COLORS[role]);
       // Hide mitten on the launcher hand once the candy-cane launcher mesh sits there
       c.mittenGroup.visible = role === 'lasso';
     }
@@ -278,9 +286,8 @@ export class XRControllers {
     return new THREE.Line(geometry, material);
   }
 
-  private createWinterMitten(colorHex: number): THREE.Group {
+  private createWinterMitten(mittenMat: THREE.MeshStandardMaterial): THREE.Group {
     const group = new THREE.Group();
-    const mittenMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.8 });
     const fluffMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
 
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), mittenMat);

@@ -30,7 +30,7 @@ function createInput(inXR: boolean) {
   const lassoTool = new THREE.Group();
   input.attachLauncherTool(launcherTool);
   input.attachLassoTool(lassoTool);
-  return { input, bus, state, slots, launcherTool, lassoTool, camera: engine.camera };
+  return { input, bus, state, slots, grips, launcherTool, lassoTool, camera: engine.camera };
 }
 
 const createXrInput = () => createInput(true);
@@ -141,6 +141,25 @@ describe('Werkzeuge in VR', () => {
     input.setHandedness('left');
     expect(launcherTool.parent).toBe(slots[0]);
     expect(lassoTool.parent).toBe(slots[1]);
+  });
+
+  it.each([
+    ['right', 'left'],
+    ['left', 'right'],
+  ] as const)('färbt die Handschuhe nach Aufgabe: Wurfhand rot, Lassohand blau (%s zuerst)', (...order) => {
+    const { input, slots, grips } = createXrInput();
+    order.forEach((hand, i) => connect(slots[i], hand));
+    const mitten = (hand: Hand) => {
+      const palm = grips[order.indexOf(hand as 'left')].children[0].children[0] as THREE.Mesh;
+      return (palm.material as THREE.MeshStandardMaterial).color;
+    };
+    const expectRedAndBlue = (red: Hand, blue: Hand) => {
+      expect(mitten(red).r).toBeGreaterThan(mitten(red).b);
+      expect(mitten(blue).b).toBeGreaterThan(mitten(blue).r);
+    };
+    expectRedAndBlue('right', 'left');
+    input.setHandedness('left');
+    expectRedAndBlue('left', 'right');
   });
 
   it('zeigt mit dem verbundenen Controller auf Tafeln, auch wenn der Werfer fehlt', () => {

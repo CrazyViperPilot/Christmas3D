@@ -6,7 +6,7 @@ import type { GameContext } from './GameContext';
 
 /** Answers what happens in the round with popups, vibration, sky and hints. */
 export function connectFeedback(ctx: GameContext): void {
-  const { bus, input, popups, sleigh, boss, launcher, hud, world } = ctx;
+  const { bus, stateMachine, input, popups, sleigh, boss, launcher, hud, world } = ctx;
   const position = new THREE.Vector3();
 
   bus.on('wave:changed', ({ phase }) => {
@@ -59,7 +59,10 @@ export function connectFeedback(ctx: GameContext): void {
 
   bus.on('gift:saved', ({ giftType, points, totalSaved }) => {
     sleigh.getDropZoneWorldPosition(position);
-    if (giftType === 'gold') {
+    if (stateMachine.state === 'TUTORIAL') {
+      // Practice does not count, so no points here.
+      popups.spawn(position, i18n.t.popupPracticeDone, COLORS.mint, 1.05);
+    } else if (giftType === 'gold') {
       launcher.activateTurbo(TURBO_SECONDS);
       popups.spawn(position, i18n.t.popupTurbo, COLORS.gold, 1.3);
       input.pulseLauncherHaptic(0.7, 110);

@@ -129,6 +129,13 @@ export class ScreenFlow {
     this.hud.showHint(() => i18n.t.signStartHint(player.name));
   }
 
+  /** The sleigh between two rounds: with everything the team has saved, or empty for a single player. */
+  public resetSleigh(): void {
+    const { store, sleigh } = this.systems;
+    if (store.getGameMode() === 'team') showTeamSleigh(sleigh, store);
+    else sleigh.clearSavedGifts();
+  }
+
   public skipToBoss(): void {
     this.systems.waves.skipToBoss();
   }
@@ -318,9 +325,8 @@ export class ScreenFlow {
         this.applyActivePlayer();
         this.hud.refresh();
       },
-      onModeChanged: (mode) => {
-        if (mode === 'team') showTeamSleigh(sleigh, store);
-        else sleigh.clearSavedGifts();
+      onModeChanged: () => {
+        this.resetSleigh();
         this.hud.refresh();
       },
       onToggleHandedness: () => {

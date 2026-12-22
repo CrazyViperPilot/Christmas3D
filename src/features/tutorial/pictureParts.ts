@@ -6,6 +6,7 @@ const GOLD = '#ffd166';
 const GLOW = '#ffe08a';
 const PRESSED = '#ff9f1c';
 const RED = '#e63946';
+const BLUE = '#2f7fe0';
 const OUTLINE = '#0b1d44';
 
 export interface HandLook {
@@ -17,7 +18,7 @@ export interface HandLook {
 
 const GLOVES = {
   red: { glove: RED, outline: OUTLINE, body: '#f4f7fb', face: '#1c2433', knobs: '#5b6880' },
-  blue: { glove: '#2f7fe0', outline: OUTLINE, body: '#f4f7fb', face: '#1c2433', knobs: '#5b6880' },
+  blue: { glove: BLUE, outline: OUTLINE, body: '#f4f7fb', face: '#1c2433', knobs: '#5b6880' },
   // Has nothing to do: pale, so nobody looks for a button there
   resting: { glove: '#b7cbe6', outline: '#8ba4c6', body: '#dde8f5', face: '#a5b9d5', knobs: '#c6d6ea' },
 };
@@ -120,12 +121,12 @@ export function drawMouse(
   ctx: Ctx,
   x: number,
   y: number,
-  { button, pressed }: { button: 'left' | 'right'; pressed: boolean }
+  { button, pressed, glowing }: { button: 'left' | 'right'; pressed: boolean; glowing: boolean }
 ): void {
   ctx.save();
   ctx.translate(x, y);
   const side = button === 'left' ? -1 : 1;
-  circle(ctx, side * 55, -75, 92, GLOW);
+  if (glowing) circle(ctx, side * 55, -75, 92, GLOW);
   if (pressed) {
     ctx.lineCap = 'round';
     ctx.strokeStyle = PRESSED;
@@ -143,8 +144,10 @@ export function drawMouse(
   ctx.save();
   drawRoundedRect(ctx, -105, -140, 210, 310, 100);
   ctx.clip();
-  ctx.fillStyle = pressed ? PRESSED : GOLD;
-  ctx.fillRect(Math.min(0, side * 105), -140, 105, 140);
+  if (glowing) {
+    ctx.fillStyle = pressed ? PRESSED : GOLD;
+    ctx.fillRect(Math.min(0, side * 105), -140, 105, 140);
+  }
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 12;
   drawRoundedRect(ctx, -105, -140, 210, 310, 100);
@@ -159,6 +162,17 @@ export function drawMouse(
   ctx.lineTo(0, 0);
   ctx.stroke();
   pill(ctx, -15, -108, 30, 64, 15, '#5b6880', OUTLINE);
+
+  // Pointing hand beside the mouse, so that the button stays visible. Drawn for the right side.
+  const glove = button === 'left' ? RED : BLUE;
+  ctx.scale(side, 1);
+  limb(ctx, pressed ? [[176, 50], [138, -18], [76, -62]] : [[176, 50], [176, -50], [164, -138]], 38, glove);
+  pill(ctx, 142, 2, 116, 150, 46, glove, OUTLINE);
+  for (const [x, y] of [[210, 0], [240, 24], [254, 56]]) {
+    circle(ctx, x, y, 24, OUTLINE);
+    circle(ctx, x, y, 18, glove);
+  }
+  limb(ctx, [[196, 92], [158, 66]], 30, glove);
   ctx.restore();
 }
 

@@ -126,6 +126,8 @@ export class Hud {
 
   private getScreenLabel(): string {
     switch (this.systems.stateMachine.state) {
+      case 'TUTORIAL':
+        return i18n.t.tutorialPractice;
       case 'PASS_HEADSET':
         return i18n.t.hudPassHeadset;
       case 'ROUND_END':

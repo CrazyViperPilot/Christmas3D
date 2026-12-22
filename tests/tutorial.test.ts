@@ -65,6 +65,11 @@ function openSchool() {
   };
 }
 
+const pressButton = (panel: any, id: string) => {
+  panel.redraw();
+  panel.buttons.find((b: any) => b.id === id).onClick();
+};
+
 const play = (ctx: any, roundsPlayed: number) =>
   ctx.store.getProfiles().forEach((p: any) => (p.roundsPlayed = roundsPlayed));
 
@@ -162,15 +167,19 @@ describe('Kobold-Schule: wer sie sieht', () => {
     expect(ctx.stateMachine.state).toBe('TUTORIAL');
   });
 
-  it('im Team nur, wenn noch niemand gespielt hat', () => {
-    const { ctx } = openSchool();
+  it('auch im Team jede, die noch nie gespielt hat, gleich nach dem Weitergeben der Brille', () => {
+    const { ctx, rounds } = openSchool() as any;
+    const [ada, eva] = ctx.store.getProfiles();
     ctx.store.setGameMode('team');
-    ctx.screens.startRound();
-    expect(ctx.stateMachine.state).toBe('TUTORIAL');
-    ctx.screens.openMainMenu();
-    (ctx.store.getProfiles()[1] as any).roundsPlayed = 1;
+    ada.roundsPlayed = 1;
     ctx.screens.startRound();
     expect(ctx.stateMachine.state).toBe('PLAYING');
+    ctx.waves.finishRound();
+    pressButton(ctx.screens.summary.panel, 'btn-pass-headset');
+    pressButton(ctx.screens.passHeadset.panel, 'btn-confirm-pass');
+    expect(ctx.store.getActivePlayer().id).toBe(eva.id);
+    expect(ctx.stateMachine.state).toBe('TUTORIAL');
+    expect(rounds).toHaveBeenCalledOnce();
   });
 
   it('über den Menüplatz auch Erfahrene, danach geht es ins Menü zurück', () => {
@@ -280,6 +289,77 @@ describe('Kobold-Schule: zählt nicht', () => {
   });
 });
 
+describe('Kobold-Schule: Rückmeldungen', () => {
+  it('jubelt beim Übungsgeschenk ohne Punkte, in beiden Sprachen', () => {
+    const s = openSchool();
+    const spawn = vi.spyOn(s.ctx.popups, 'spawn');
+    for (const [language, cheer] of [['de', 'GESCHAFFT!'], ['pl', 'UDAŁO SIĘ!']] as const) {
+      i18n.setLanguage(language);
+      s.flow.start('menu');
+      s.hit();
+      spawn.mockClear();
+      s.save();
+      expect(spawn.mock.calls.map(([, text]) => text)).toEqual([cheer]);
+    }
+  });
+
+  it('nennt oben in der Leiste das Üben statt des Menüs', () => {
+    const s = openSchool();
+    const label = () => s.dom.hudPhase.textContent;
+    s.ctx.screens.startRound();
+    expect(label()).toBe('🎓 Üben');
+    s.ctx.screens.openMainMenu();
+    expect(label()).toBe('3D-Hauptmenü');
+  });
+
+  it('macht beim Treffer der Zielscheibe genau ein Geräusch', () => {
+    const s = openSchool();
+    const goblinHit = vi.fn();
+    const silent = new Proxy({}, { get: (_t, key) => (key === 'goblinHit' ? goblinHit : () => {}) });
+    (s.ctx.audio as any).audible = () => silent;
+    s.ctx.screens.startRound();
+    expect(goblinHit).not.toHaveBeenCalled();
+    s.hit();
+    expect(goblinHit).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Kobold-Schule: Schlitten', () => {
+  const load = (s: ReturnType<typeof openSchool>): number => (s.ctx.sleigh as any).savedGiftCount;
+  const practise = (s: ReturnType<typeof openSchool>) => {
+    s.flow.start('menu');
+    s.hit();
+    s.save();
+  };
+
+  it.each(['bis zum Schluss', 'mittendrin abgebrochen'])(
+    'im Team liegt nach dem Üben (%s) nur, was das Team gerettet hat',
+    (how) => {
+      const s = openSchool();
+      s.ctx.store.setGameMode('team');
+      const progress = s.ctx.store.getTeamProgress();
+      vi.spyOn(s.ctx.store, 'getTeamProgress').mockReturnValue({ ...progress, giftsSaved: 5 });
+      s.ctx.screens.openMainMenu();
+      for (let i = 0; i < 3; i++) {
+        practise(s);
+        expect(load(s)).toBe(6);
+        if (how === 'bis zum Schluss') s.step(5);
+        else s.ctx.screens.openMainMenu();
+        expect(s.ctx.stateMachine.state).toBe('MENU');
+        expect(load(s)).toBe(5);
+      }
+    }
+  );
+
+  it('allein ist er nach dem Üben leer', () => {
+    const s = openSchool();
+    practise(s);
+    expect(load(s)).toBe(1);
+    s.step(5);
+    expect(load(s)).toBe(0);
+  });
+});
+
 describe('Kobold-Schule: Verlassen und Pause', () => {
   it.each(['hit', 'grab', 'sleigh', 'done'])('räumt im Schritt %s auf dem Weg ins Menü auf', (step) => {
     const s = openSchool();
@@ -296,9 +376,10 @@ describe('Kobold-Schule: Verlassen und Pause', () => {
     expect(s.ctx.gifts.getActiveCount()).toBe(0);
     expect((s.ctx.lasso as any).enabled).toBe(false);
     expect(s.rounds).not.toHaveBeenCalled();
-    // Not finished, so the introduction starts again from the beginning.
+    // Unless she had already done everything, the introduction starts again from the beginning.
     s.ctx.screens.startRound();
-    expect(s.flow.step).toBe('hit');
+    expect(s.ctx.stateMachine.state).toBe(step === 'done' ? 'PLAYING' : 'TUTORIAL');
+    if (step !== 'done') expect(s.flow.step).toBe('hit');
   });
 
   it('steht während einer Pause still und zeigt danach wieder das Schild', () => {

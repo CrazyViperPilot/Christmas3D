@@ -63,8 +63,15 @@ export function drawPicture(ctx: Ctx, options: PictureOptions): void {
     if (step === 'sleigh' && !pressed) drawReleaseArrow(ctx, handX + buttonSide * 122, 200);
   } else {
     drawTool(ctx, throwing, toolX, 440, 1.7);
-    drawMouse(ctx, 520, 462, { button: throwing ? 'left' : 'right', pressed });
-    if (step === 'sleigh' && !pressed) drawReleaseArrow(ctx, 680, 370);
+    // Closer to the tool if the finger comes from the other side: the present she holds would hide it.
+    const fingerSide = throwing ? -1 : 1;
+    const mouseX = fingerSide === buttonSide ? 520 : 520 + buttonSide * 85;
+    drawMouse(ctx, mouseX, 462, {
+      button: throwing ? 'left' : 'right',
+      pressed,
+      // Letting go is the task here, so nothing on the mouse asks for a press any more.
+      glowing: step !== 'sleigh' || pressed,
+    });
   }
   ctx.restore();
 }
@@ -77,11 +84,13 @@ function drawTool(ctx: Ctx, launcher: boolean, x: number, y: number, scale: numb
 function drawScene(ctx: Ctx, step: 'hit' | 'grab' | 'sleigh', frame: 0 | 1, tip: Point): void {
   const [tipX, tipY] = tip;
   if (step === 'hit') {
-    drawTarget(ctx, 520, 150, 105);
+    drawTarget(ctx, 520, 165, 92);
     if (frame === 0) return;
-    drawPath(ctx, tip, [(tipX + 520) / 2, 70], [520 + Math.sign(tipX - 520) * 120, 140], '#ffffff');
-    drawBurst(ctx, 520, 150, 80, '#ffffff');
-    drawSnowball(ctx, 520, 150, 34);
+    // Everything stays off the bullseye, so that it still looks like a target.
+    const side = Math.sign(tipX - 520);
+    drawPath(ctx, tip, [(tipX + 520) / 2, 70], [520 + side * 150, 140], '#ffffff');
+    drawBurst(ctx, 520, 165, 138, GOLD);
+    drawSnowball(ctx, 520 + side * 66, 150, 22);
   } else if (step === 'grab') {
     const [x, y] = frame === 0 ? [520, 215] : [tipX + (520 - tipX) * 0.42, 130];
     drawBeam(ctx, tip, [x, y]);

@@ -84,14 +84,14 @@ export class TutorialFlow {
   }
 
   public start(exit: TutorialExit = 'round'): void {
-    const { screens, engine, waves, lasso, score, sleigh, store, stateMachine, hud } = this.ctx;
+    const { screens, engine, waves, lasso, score, stateMachine, hud } = this.ctx;
     screens.hideAll();
     engine.setGameplayPaused(false);
     waves.stopRound();
     lasso.resetCounters();
     lasso.setEnabled(true);
     score.reset();
-    if (store.getGameMode() === 'solo') sleigh.clearSavedGifts();
+    screens.resetSleigh();
     stateMachine.transition('TUTORIAL');
 
     const { passthrough, props } = this.ctx;
@@ -123,11 +123,7 @@ export class TutorialFlow {
   }
 
   private isNewcomer(player: PlayerProfile): boolean {
-    const { store } = this.ctx;
-    if (this.introduced.has(player.id)) return false;
-    // In a team the others can show her how it works.
-    const played = store.getGameMode() === 'team' ? store.getProfiles() : [player];
-    return played.every(({ roundsPlayed }) => roundsPlayed === 0);
+    return player.roundsPlayed === 0 && !this.introduced.has(player.id);
   }
 
   private handleHit(point: THREE.Vector3): void {
@@ -226,8 +222,7 @@ export class TutorialFlow {
   }
 
   private finish(): void {
-    const { screens, store } = this.ctx;
-    this.introduced.add(store.getActivePlayer().id);
+    const { screens } = this.ctx;
     this.cleanUp();
     if (this.exit === 'round') screens.startRound();
     else screens.openMainMenu();
@@ -237,13 +232,15 @@ export class TutorialFlow {
   private cleanUp(): void {
     if (!this.active) return;
     this.active = false;
-    const { lasso, score, sleigh, store } = this.ctx;
+    const { lasso, score, screens, store } = this.ctx;
+    // Leaving during the final cheer counts as finished too.
+    if (this.currentStep === 'done') this.introduced.add(store.getActivePlayer().id);
     this.setHelp(false);
     this.targets.setVisible(false);
     this.gift.forget();
     this.sign.panel.setVisible(false);
     lasso.resetCounters();
     score.reset();
-    if (store.getGameMode() === 'solo') sleigh.clearSavedGifts();
+    screens.resetSleigh();
   }
 }

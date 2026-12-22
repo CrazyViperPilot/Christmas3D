@@ -7,6 +7,7 @@ export const de = {
   tutorialDoneRound: "Super! Jetzt geht's richtig los!",
   tutorialDoneMenu: 'Super! Du kannst es!',
   tutorialSkip: 'Überspringen ⏩',
+  popupPracticeDone: 'GESCHAFFT!',
 };
 
 export const pl: typeof de = {
@@ -17,4 +18,5 @@ export const pl: typeof de = {
   tutorialDoneRound: 'Super! Teraz gramy naprawdę!',
   tutorialDoneMenu: 'Super! Już to umiesz!',
   tutorialSkip: 'Pomiń ⏩',
+  popupPracticeDone: 'UDAŁO SIĘ!',
 };
