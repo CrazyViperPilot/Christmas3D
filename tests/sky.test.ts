@@ -10,7 +10,7 @@ function buildSky() {
   const meshes: Unlit[] = [];
   const stars: THREE.Points[] = [];
   scene.traverse((o) => {
-    if (o instanceof THREE.Points) stars.push(o);
+    if (o instanceof THREE.Points && o.name === 'Stars') stars.push(o);
     else if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial) {
       meshes.push(o as Unlit);
     }

@@ -167,6 +167,7 @@ export class WinterWorld {
       fog: false,
     });
     const stars = new THREE.Points(starGeo, starMat);
+    stars.name = 'Stars';
     this.group.add(stars);
   }
 
