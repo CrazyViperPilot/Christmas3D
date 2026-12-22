@@ -1,61 +1,22 @@
 import { DifficultyId } from '../core/Config';
 import type { RoundResult } from '../gameplay/ScoreManager';
+import {
+  defaultPlayerName,
+  GameMode,
+  HighscoreEntry,
+  newProfile,
+  normalizeSave,
+  PersistedData,
+  PlayerProfile,
+  TeamProgress,
+} from './saveFormat';
 
-export type GameMode = 'solo' | 'team';
+export * from './saveFormat';
 
-export interface PlayerProfile {
-  id: string;
-  name: string;
-  color: string;
-  icon: string;
-  preferredDifficulty: DifficultyId;
-  bestScoreSnowflake: number;
-  bestScorePro: number;
-  totalGiftsSaved: number;
-  roundsPlayed: number;
-}
-
-export interface HighscoreEntry {
-  id: string;
-  playerId: string;
-  playerName: string;
-  icon: string;
-  color: string;
-  score: number;
-  giftsSaved: number;
-  difficulty: DifficultyId;
-  awardTitle: string;
-  dateIso: string;
-}
-
-export interface TeamProgress {
-  giftsSaved: number;
-  goal: number;
-  contributors: string[];
-  completedCount: number;
-}
-
-interface PersistedData {
-  version: 1;
-  profiles: PlayerProfile[];
-  activePlayerId: string;
-  gameMode: GameMode;
-  highscores: HighscoreEntry[];
-  teamProgress: TeamProgress;
-}
-
-export const PLAYER_ICONS = ['❄️', '⭐', '🦌', '🍬', '💖', '👑'] as const;
-export const PLAYER_COLORS = [
-  '#ff6b9d',
-  '#38b6ff',
-  '#ffd166',
-  '#6ef3d6',
-  '#b388ff',
-  '#ff9f1c',
-] as const;
+/** Enough for siblings, cousins and friends; the menu shows them on two pages. */
+export const MAX_PROFILES = 12;
 
 const STORAGE_KEY = 'operation_nordpol_save_v1';
-const TEAM_DEFAULT_GOAL = 25;
 
 /**
  * Persistent browser/Quest localStorage store for player profiles,
@@ -97,24 +58,23 @@ export class ProfileStore {
     return profiles[nextIdx];
   }
 
+  /** Adds a profile and makes it active; returns null when all places are taken. */
   public createPlayer(
     rawName: string,
     icon?: string,
     color?: string,
     preferredDifficulty: DifficultyId = 'snowflake'
-  ): PlayerProfile {
-    const trimmed = rawName.trim().slice(0, 14) || `Spielerin ${this.data.profiles.length + 1}`;
+  ): PlayerProfile | null {
     const idx = this.data.profiles.length;
+    if (idx >= MAX_PROFILES) return null;
+
+    const id = `player-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+    const base = newProfile(id, rawName.trim().slice(0, 14) || defaultPlayerName(idx), idx);
     const profile: PlayerProfile = {
-      id: `player-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      name: trimmed,
-      icon: icon ?? PLAYER_ICONS[idx % PLAYER_ICONS.length],
-      color: color ?? PLAYER_COLORS[idx % PLAYER_COLORS.length],
+      ...base,
+      icon: icon ?? base.icon,
+      color: color ?? base.color,
       preferredDifficulty,
-      bestScoreSnowflake: 0,
-      bestScorePro: 0,
-      totalGiftsSaved: 0,
-      roundsPlayed: 0,
     };
 
     this.data.profiles.push(profile);
@@ -125,7 +85,9 @@ export class ProfileStore {
 
   public updatePlayer(
     playerId: string,
-    patch: Partial<Pick<PlayerProfile, 'name' | 'icon' | 'color' | 'preferredDifficulty'>>
+    patch: Partial<
+      Pick<PlayerProfile, 'name' | 'icon' | 'color' | 'preferredDifficulty' | 'handedness'>
+    >
   ): PlayerProfile | null {
     const profile = this.data.profiles.find((p) => p.id === playerId);
     if (!profile) return null;
@@ -139,11 +101,13 @@ export class ProfileStore {
     if (patch.preferredDifficulty !== undefined) {
       profile.preferredDifficulty = patch.preferredDifficulty;
     }
+    if (patch.handedness !== undefined) profile.handedness = patch.handedness;
 
     this.save();
     return profile;
   }
 
+  /** Removes a profile but keeps its entries on the leaderboard. The last profile stays. */
   public deletePlayer(playerId: string): boolean {
     if (this.data.profiles.length <= 1) return false;
     const idx = this.data.profiles.findIndex((p) => p.id === playerId);
@@ -249,68 +213,13 @@ export class ProfileStore {
   }
 
   private load(): PersistedData {
+    let raw: unknown = null;
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedData>;
-        if (parsed.version === 1 && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
-          return {
-            version: 1,
-            profiles: parsed.profiles,
-            activePlayerId: parsed.activePlayerId ?? parsed.profiles[0].id,
-            gameMode: parsed.gameMode === 'team' ? 'team' : 'solo',
-            highscores: Array.isArray(parsed.highscores) ? parsed.highscores : [],
-            teamProgress: parsed.teamProgress ?? {
-              giftsSaved: 0,
-              goal: TEAM_DEFAULT_GOAL,
-              contributors: [],
-              completedCount: 0,
-            },
-          };
-        }
-      }
+      raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null');
     } catch {
-      // Fallback cleanly to defaults if storage is unavailable
+      // Storage unavailable or not readable: start with default profiles
     }
-
-    const defaultProfiles: PlayerProfile[] = [
-      {
-        id: 'player-sister-1',
-        name: 'Spielerin 1',
-        color: '#ff6b9d',
-        icon: '❄️',
-        preferredDifficulty: 'snowflake',
-        bestScoreSnowflake: 0,
-        bestScorePro: 0,
-        totalGiftsSaved: 0,
-        roundsPlayed: 0,
-      },
-      {
-        id: 'player-sister-2',
-        name: 'Spielerin 2',
-        color: '#38b6ff',
-        icon: '⭐',
-        preferredDifficulty: 'pro',
-        bestScoreSnowflake: 0,
-        bestScorePro: 0,
-        totalGiftsSaved: 0,
-        roundsPlayed: 0,
-      },
-    ];
-
-    return {
-      version: 1,
-      profiles: defaultProfiles,
-      activePlayerId: defaultProfiles[0].id,
-      gameMode: 'solo',
-      highscores: [],
-      teamProgress: {
-        giftsSaved: 0,
-        goal: TEAM_DEFAULT_GOAL,
-        contributors: [],
-        completedCount: 0,
-      },
-    };
+    return normalizeSave(raw);
   }
 
   private save(): void {

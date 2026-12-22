@@ -48,6 +48,8 @@ export interface Translations {
   menuWhoPlays: string;
   menuNewPlayer: string;
   menuRename: string;
+  menuDelete: string;
+  menuDeleteConfirm: string;
   menuSettings: string;
   menuModeSolo: string;
   menuModeTeam: (saved: number, goal: number) => string;
@@ -158,9 +160,8 @@ const DE: Translations = {
   appTitle: 'Operation Nordpol',
   appTitleUpper: 'OPERATION NORDPOL',
   appSubtitle: 'Die frechen Eis-Kobolde',
-  landingBadge: 'Meta Quest 3 • WebXR • Pass-and-Play',
-  landingDescription:
-    'Legt hier schnell eure Namen an (oder direkt in VR mit der 3D-Tastatur) und wechselt euch Runde für Runde auf der Meta Quest 3 ab!',
+  landingBadge: 'Für euch und eure Brille',
+  landingDescription: 'Die Eis-Kobolde haben die Geschenke geklaut! Wer holt sie zurück?',
   nameInputPlaceholder: 'Neuer Name (z. B. Mia, Lena …)',
   btnAddPlayer: '+ Hinzufügen',
   btnVRReady: 'In VR starten (Winterlichtung)',
@@ -187,9 +188,9 @@ const DE: Translations = {
   hudBossBtn: 'Boss-Finale (B)',
 
   diffSnowflakeShort: 'Schneeflocke',
-  diffSnowflakeFull: '❄️ Schneeflocke (8 J.)',
+  diffSnowflakeFull: '❄️ Schneeflocke – gemütlich',
   diffProShort: 'Nordpol-Profi',
-  diffProFull: '⭐ Nordpol-Profi (10 J.)',
+  diffProFull: '⭐ Nordpol-Profi – flott',
   diffSnowflakeUpper: 'SCHNEEFLOCKE',
   diffProUpper: 'NORDPOL-PROFI',
 
@@ -197,6 +198,8 @@ const DE: Translations = {
   menuWhoPlays: 'WER SPIELT JETZT?',
   menuNewPlayer: '+ Neu',
   menuRename: 'Umbenennen',
+  menuDelete: 'Löschen',
+  menuDeleteConfirm: 'Wirklich?',
   menuSettings: 'EINSTELLUNGEN',
   menuModeSolo: '🏆 Solo',
   menuModeTeam: (saved, goal) => `🛷 Team ${saved}/${goal}`,
@@ -300,9 +303,8 @@ const PL: Translations = {
   appTitle: 'Operacja Biegun Północny',
   appTitleUpper: 'OPERACJA BIEGUN PÓŁNOCNY',
   appSubtitle: 'Psotne Lodowe Skrzaty',
-  landingBadge: 'Meta Quest 3 • WebXR • Gra na zmianę',
-  landingDescription:
-    'Wpiszcie tutaj swoje imiona (albo bezpośrednio w VR na klawiaturze 3D) i grajcie na zmianę na goglach Meta Quest 3!',
+  landingBadge: 'Dla was i waszych gogli',
+  landingDescription: 'Lodowe skrzaty ukradły prezenty! Kto je odzyska?',
   nameInputPlaceholder: 'Nowe imię (np. Zosia, Lena …)',
   btnAddPlayer: '+ Dodaj',
   btnVRReady: 'Uruchom w VR (Zimowa polana)',
@@ -329,9 +331,9 @@ const PL: Translations = {
   hudBossBtn: 'Finał z Bossem (B)',
 
   diffSnowflakeShort: 'Śnieżynka',
-  diffSnowflakeFull: '❄️ Śnieżynka (8 l.)',
+  diffSnowflakeFull: '❄️ Śnieżynka – spokojnie',
   diffProShort: 'Mistrz Bieguna',
-  diffProFull: '⭐ Mistrz Bieguna (10 l.)',
+  diffProFull: '⭐ Mistrz Bieguna – szybko',
   diffSnowflakeUpper: 'ŚNIEŻYNKA',
   diffProUpper: 'MISTRZ BIEGUNA',
 
@@ -339,6 +341,8 @@ const PL: Translations = {
   menuWhoPlays: 'KTO TERAZ GRA?',
   menuNewPlayer: '+ Nowa',
   menuRename: 'Zmień imię',
+  menuDelete: 'Usuń',
+  menuDeleteConfirm: 'Na pewno?',
   menuSettings: 'USTAWIENIA',
   menuModeSolo: '🏆 Solo',
   menuModeTeam: (saved, goal) => `🛷 Drużyna ${saved}/${goal}`,
