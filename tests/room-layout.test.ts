@@ -371,7 +371,11 @@ describe('Belohnungen im Raum', () => {
     const reach = (layout: PlayLayout): number => {
       particles.setLayout(layout);
       let farthest = 0;
+      // The same luck for both bursts, so that only the layout makes a difference
+      let seed = 0;
+      const random = vi.spyOn(Math, 'random').mockImplementation(() => (seed = (seed + 0.618034) % 1));
       particles.burst(new THREE.Vector3(), 'gold', 100);
+      random.mockRestore();
       for (let i = 0; i < 20; i++) {
         particles.update(STEP);
         for (const p of sparks(scene)) farthest = Math.max(farthest, p.length());
