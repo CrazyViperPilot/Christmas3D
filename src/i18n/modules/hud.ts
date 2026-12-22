@@ -8,6 +8,7 @@ export const de = {
   hudCombo: 'Kombo',
   hudSoundOn: '🔊 Ton',
   hudSoundOff: '🔇 Stumm',
+  hudSoundTooltip: 'Ton an oder aus (M)',
   hudMenu3D: '3D-Menü',
   hudBossBtn: 'Boss-Finale (B)',
 
@@ -56,6 +57,7 @@ export const pl: typeof de = {
   hudCombo: 'Kombo',
   hudSoundOn: '🔊 Dźwięk',
   hudSoundOff: '🔇 Cisza',
+  hudSoundTooltip: 'Włącz lub wyłącz dźwięk (M)',
   hudMenu3D: 'Menu 3D',
   hudBossBtn: 'Finał z Bossem (B)',
 

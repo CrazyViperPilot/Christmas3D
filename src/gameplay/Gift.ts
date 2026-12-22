@@ -225,7 +225,7 @@ export class Gift {
 
 /**
  * Manages all dropped presents currently bouncing or sparkling in the clearing.
- * Ready for Paket 4's StarLasso to query & grab collectible gifts.
+ * StarLasso asks here for gifts it can grab.
  */
 export class GiftManager {
   public readonly group: THREE.Group;

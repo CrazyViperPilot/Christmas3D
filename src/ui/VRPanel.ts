@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { UI_FONT } from './theme';
 
 export interface VRButtonRegion {
   id: string;
@@ -206,12 +207,12 @@ export class VRPanel {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = titleMaxWidth ? '800 44px system-ui, sans-serif' : '800 48px system-ui, sans-serif';
+    ctx.font = titleMaxWidth ? `800 44px ${UI_FONT}` : `800 48px ${UI_FONT}`;
     ctx.fillText(title, w / 2, 66, titleMaxWidth ?? w - 80);
 
     if (subtitle) {
       ctx.fillStyle = '#ffd166';
-      ctx.font = '700 26px system-ui, sans-serif';
+      ctx.font = `700 26px ${UI_FONT}`;
       ctx.fillText(subtitle, w / 2, 114, w - 80);
     }
   }
@@ -248,10 +249,13 @@ export class VRPanel {
     }
 
     ctx.fillStyle = style.textColor ?? '#ffffff';
-    ctx.font = style.font ?? '700 28px system-ui, sans-serif';
+    ctx.font = style.font ?? `700 28px ${UI_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + w / 2, y + h / 2, w - 24);
+    // 'middle' centres the font's box, not its letters: move by the height of a capital letter
+    const capital = ctx.measureText('H');
+    const shift = (capital.actualBoundingBoxAscent - capital.actualBoundingBoxDescent) / 2;
+    ctx.fillText(label, x + w / 2, y + h / 2 + shift, w - 24);
     ctx.restore();
   }
 

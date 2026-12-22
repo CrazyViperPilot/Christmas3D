@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ObjectPool } from '../core/ObjectPool';
+import { UI_FONT } from '../core/theme';
 
 interface PopupItem {
   sprite: THREE.Sprite;
@@ -112,7 +113,7 @@ export class ScorePopupPool {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 72px system-ui, sans-serif';
+      ctx.font = `900 72px ${UI_FONT}`;
 
       // Crisp dark outline for instant readability against bright snow or sky
       ctx.lineWidth = 14;

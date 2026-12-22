@@ -3,11 +3,16 @@ import { collectErrors, enterDesktop, openGame } from './helpers';
 
 const MAX_EXTRA_GEOMETRIES = 30;
 const MAX_DRAW_CALLS = 300;
-/** Once everything has been on screen, further rounds must not leave anything behind. */
-const MAX_GROWTH_AFTER_FIRST_ROUND = 3;
+
+interface PlayStyle {
+  /** Seconds between two hits; gifts are saved in the same rhythm. */
+  secondsPerHit: number;
+  framesPerSecond: 1 | 4;
+}
 
 interface RoundUsage {
   geometries: number;
+  textures: number;
   /** Most calls in one frame, main pass plus shadow pass. */
   drawCalls: number;
   giftsSaved: number;
@@ -35,34 +40,38 @@ function countStartGeometries(): number {
   return renderer.info.memory.geometries;
 }
 
-/** Plays one round in fast-forward: every simulated second one drawn frame, one goblin hit, one gift saved. */
-function playRound(): RoundUsage {
+/** Plays one round in fast-forward, in steps of 0.05 s. */
+function playRound({ secondsPerHit, framesPerSecond }: PlayStyle): RoundUsage {
   const { engine, waveDirector, goblins, snowmanBoss, starLasso } = window.__game!;
   const { renderer, scene, camera } = engine;
-  const usage: RoundUsage = { geometries: 0, drawCalls: 0, giftsSaved: 0, goblinsHit: 0 };
+  const usage: RoundUsage = { geometries: 0, textures: 0, drawCalls: 0, giftsSaved: 0, goblinsHit: 0 };
   renderer.setAnimationLoop(null);
   // By default three.js resets the counter after the shadow pass, which would hide those calls.
   renderer.info.autoReset = false;
   window.__game!.startRound();
 
   const goblinsHitBefore = goblins.getTotalGoblinsHit();
-  while (waveDirector.isRunning()) {
-    for (let i = 0; i < 20; i++) {
-      engine.step(0.05);
-    }
-    renderer.info.reset();
-    renderer.render(scene, camera);
-    usage.drawCalls = Math.max(usage.drawCalls, renderer.info.render.calls);
-    usage.giftsSaved = Math.max(usage.giftsSaved, starLasso.getTotalSaved());
+  for (let step = 1; waveDirector.isRunning(); step++) {
+    engine.step(0.05);
 
-    const goblin = goblins.goblins.find((g: { isActive(): boolean }) => g.isActive());
-    goblin?.triggerHit(goblin.group.position.clone());
-    if (snowmanBoss.isActive()) snowmanBoss.aimTarget.onHit(snowmanBoss.group.position.clone());
-    starLasso.handleLassoStart();
-    starLasso.handleLassoEnd();
+    if (step % (secondsPerHit * 20) === 0) {
+      const goblin = goblins.goblins.find((g: { isActive(): boolean }) => g.isActive());
+      goblin?.triggerHit(goblin.group.position.clone());
+      if (snowmanBoss.isActive()) snowmanBoss.aimTarget.onHit(snowmanBoss.group.position.clone());
+      starLasso.handleLassoStart();
+      starLasso.handleLassoEnd();
+    }
+    // Drawn after the hit, so the frame shows its fresh sparkles
+    if (step % (20 / framesPerSecond) === 0) {
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      usage.drawCalls = Math.max(usage.drawCalls, renderer.info.render.calls);
+    }
+    usage.giftsSaved = Math.max(usage.giftsSaved, starLasso.getTotalSaved());
   }
   usage.goblinsHit = goblins.getTotalGoblinsHit() - goblinsHitBefore;
   usage.geometries = renderer.info.memory.geometries;
+  usage.textures = renderer.info.memory.textures;
   return usage;
 }
 
@@ -74,19 +83,37 @@ test('drei Runden bleiben im Speicher- und Zeichenbudget', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 180 });
   const start = await page.evaluate(countStartGeometries);
 
-  let afterFirstRound = 0;
+  let first: RoundUsage | undefined;
   for (let round = 1; round <= 3; round++) {
-    const usage = await page.evaluate(playRound);
+    const usage = await page.evaluate(playRound, { secondsPerHit: 1, framesPerSecond: 1 } as const);
     console.log(`Runde ${round}: Start ${start} Geometrien, danach`, usage);
     expect(usage.goblinsHit).toBeGreaterThan(20);
     expect(usage.giftsSaved).toBeGreaterThan(20);
     expect.soft(usage.drawCalls, `Zeichenaufrufe in Runde ${round}`).toBeLessThanOrEqual(MAX_DRAW_CALLS);
     expect.soft(usage.geometries - start, `neue Geometrien nach Runde ${round}`).toBeLessThanOrEqual(MAX_EXTRA_GEOMETRIES);
-    afterFirstRound ||= usage.geometries;
-    expect
-      .soft(usage.geometries - afterFirstRound, `Zuwachs von Runde 1 bis ${round}`)
-      .toBeLessThanOrEqual(MAX_GROWTH_AFTER_FIRST_ROUND);
+    // Once everything has been on screen, further rounds must not leave anything behind.
+    first ??= usage;
+    expect.soft(usage.geometries, `Geometrien nach Runde ${round}`).toBeLessThanOrEqual(first.geometries);
+    expect.soft(usage.textures, `Texturen nach Runde ${round}`).toBeLessThanOrEqual(first.textures);
     await page.evaluate(() => window.__game!.openMainMenu());
   }
+  expect(errors).toEqual([]);
+});
+
+test('viele Kobolde auf Profi-Stufe bleiben im Zeichenbudget', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page);
+  await enterDesktop(page);
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.evaluate(() => {
+    const { store } = window.__game!;
+    store.updatePlayer(store.getActivePlayer().id, { preferredDifficulty: 'pro' });
+  });
+
+  const usage = await page.evaluate(playRound, { secondsPerHit: 4, framesPerSecond: 4 } as const);
+  console.log('Profi, ein Treffer alle 4 Sekunden:', usage);
+  expect(await page.evaluate(() => window.__game!.waveDirector.difficulty)).toBe('pro');
+  expect(usage.goblinsHit).toBeGreaterThan(20);
+  expect(usage.drawCalls).toBeLessThanOrEqual(MAX_DRAW_CALLS);
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { i18n } from '../i18n';
+import { localizeDefaultName } from '../persistence/defaultNames';
 import { PLAYER_COLORS, PLAYER_ICONS } from '../persistence/ProfileStore';
+import { COLORS, UI_FONT } from './theme';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
 export interface VRKeyboardResult {
@@ -50,6 +52,7 @@ export class VRKeyboard {
     this.panel.setVisible(false);
     this.panel.setRenderer(() => this.render());
     i18n.onChange(() => {
+      this.text = localizeDefaultName(this.text);
       if (this.panel.isVisible()) this.panel.redraw();
     });
 
@@ -149,8 +152,8 @@ export class VRKeyboard {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 42px system-ui, sans-serif';
-    ctx.fillStyle = this.text.length > 0 ? '#ffffff' : 'rgba(185, 212, 238, 0.55)';
+    ctx.font = `800 42px ${UI_FONT}`;
+    ctx.fillStyle = this.text.length > 0 ? COLORS.white : 'rgba(185, 212, 238, 0.55)';
     const display =
       this.text.length > 0
         ? `${this.selectedIcon}  ${this.text}_`
@@ -176,7 +179,7 @@ export class VRKeyboard {
           bg: 'rgba(255, 255, 255, 0.1)',
           hoverBg: 'rgba(255, 255, 255, 0.24)',
           active: this.selectedIcon === icon,
-          font: '700 30px system-ui, sans-serif',
+          font: `700 30px ${UI_FONT}`,
           radius: 14,
         }
       );
@@ -200,8 +203,8 @@ export class VRKeyboard {
           bg: col,
           hoverBg: col,
           active: this.selectedColor === col,
-          textColor: '#071226',
-          font: '900 28px system-ui, sans-serif',
+          textColor: COLORS.ink,
+          font: `900 28px ${UI_FONT}`,
           radius: 14,
         }
       );
@@ -242,8 +245,8 @@ export class VRKeyboard {
           },
           {
             bg: isBackspace ? 'rgba(239, 71, 111, 0.65)' : 'rgba(255, 255, 255, 0.14)',
-            hoverBg: isBackspace ? '#ef476f' : '#2a5a9e',
-            font: '800 30px system-ui, sans-serif',
+            hoverBg: isBackspace ? COLORS.danger : '#2a5a9e',
+            font: `800 30px ${UI_FONT}`,
             radius: 14,
           }
         );
@@ -263,7 +266,7 @@ export class VRKeyboard {
       {
         bg: 'rgba(255, 255, 255, 0.14)',
         hoverBg: 'rgba(255, 255, 255, 0.28)',
-        font: '700 28px system-ui, sans-serif',
+        font: `700 28px ${UI_FONT}`,
       }
     );
 
@@ -278,7 +281,7 @@ export class VRKeyboard {
       {
         bg: 'rgba(255, 255, 255, 0.14)',
         hoverBg: '#2a5a9e',
-        font: '700 28px system-ui, sans-serif',
+        font: `700 28px ${UI_FONT}`,
       }
     );
 
@@ -296,7 +299,7 @@ export class VRKeyboard {
       {
         bg: 'rgba(255, 255, 255, 0.14)',
         hoverBg: 'rgba(239, 71, 111, 0.75)',
-        font: '700 26px system-ui, sans-serif',
+        font: `700 26px ${UI_FONT}`,
       }
     );
 
@@ -310,10 +313,10 @@ export class VRKeyboard {
       t.kbSave,
       () => this.submit(),
       {
-        bg: canSave ? '#2ec4b6' : 'rgba(46, 196, 182, 0.28)',
+        bg: canSave ? COLORS.teal : 'rgba(46, 196, 182, 0.28)',
         hoverBg: canSave ? '#3ae0cf' : 'rgba(46, 196, 182, 0.28)',
-        textColor: canSave ? '#071226' : 'rgba(255,255,255,0.45)',
-        font: '800 30px system-ui, sans-serif',
+        textColor: canSave ? COLORS.ink : 'rgba(255,255,255,0.45)',
+        font: `800 30px ${UI_FONT}`,
       }
     );
   }

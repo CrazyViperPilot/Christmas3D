@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { i18n } from '../i18n';
 import { GameMode, ProfileStore } from '../persistence/ProfileStore';
 import { ProfileSection, ProfileSectionActions } from './ProfileSection';
+import { COLORS, UI_FONT } from './theme';
 import { drawRoundedRect, VRPanel } from './VRPanel';
 
 export interface MainMenuActions extends ProfileSectionActions {
@@ -94,8 +95,8 @@ export class MainMenuUI {
       {
         bg: 'rgba(110, 243, 214, 0.2)',
         hoverBg: 'rgba(110, 243, 214, 0.45)',
-        border: '#6ef3d6',
-        font: '800 22px system-ui, sans-serif',
+        border: COLORS.mint,
+        font: `800 22px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -105,8 +106,8 @@ export class MainMenuUI {
     // --- SETTINGS SECTION ---
     const settingsY = 488;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#8ae9ff';
-    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.ice;
+    ctx.font = `800 24px ${UI_FONT}`;
     ctx.fillText(t.menuSettings, 58, settingsY);
 
     // Difficulty buttons
@@ -126,7 +127,7 @@ export class MainMenuUI {
         bg: diff === 'snowflake' ? 'rgba(56, 182, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)',
         hoverBg: 'rgba(56, 182, 255, 0.55)',
         active: diff === 'snowflake',
-        font: '800 23px system-ui, sans-serif',
+        font: `800 23px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -147,7 +148,7 @@ export class MainMenuUI {
         bg: diff === 'pro' ? 'rgba(255, 159, 28, 0.38)' : 'rgba(255, 255, 255, 0.08)',
         hoverBg: 'rgba(255, 159, 28, 0.58)',
         active: diff === 'pro',
-        font: '800 23px system-ui, sans-serif',
+        font: `800 23px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -170,7 +171,7 @@ export class MainMenuUI {
         bg: mode === 'solo' ? 'rgba(110, 243, 214, 0.3)' : 'rgba(255, 255, 255, 0.08)',
         hoverBg: 'rgba(110, 243, 214, 0.48)',
         active: mode === 'solo',
-        font: '800 21px system-ui, sans-serif',
+        font: `800 21px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -191,7 +192,7 @@ export class MainMenuUI {
         bg: mode === 'team' ? 'rgba(255, 107, 157, 0.35)' : 'rgba(255, 255, 255, 0.08)',
         hoverBg: 'rgba(255, 107, 157, 0.55)',
         active: mode === 'team',
-        font: '800 20px system-ui, sans-serif',
+        font: `800 20px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -210,7 +211,7 @@ export class MainMenuUI {
       {
         bg: 'rgba(255, 255, 255, 0.1)',
         hoverBg: 'rgba(255, 255, 255, 0.24)',
-        font: '700 20px system-ui, sans-serif',
+        font: `700 20px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -229,7 +230,7 @@ export class MainMenuUI {
       {
         bg: this.muted ? 'rgba(239, 71, 111, 0.35)' : 'rgba(110, 243, 214, 0.22)',
         hoverBg: 'rgba(255, 255, 255, 0.26)',
-        font: '700 20px system-ui, sans-serif',
+        font: `700 20px ${UI_FONT}`,
         radius: 14,
       }
     );
@@ -243,14 +244,14 @@ export class MainMenuUI {
     ctx.stroke();
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillStyle = COLORS.gold;
+    ctx.font = `800 26px ${UI_FONT}`;
     ctx.fillText(t.menuTop5(i18n.getDifficultyUpper(diff)), 1026, 184, 440);
 
     const scores = this.store.getHighscores(diff, 5);
     if (scores.length === 0) {
-      ctx.fillStyle = '#b9d4ee';
-      ctx.font = '600 23px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.soft;
+      ctx.font = `600 23px ${UI_FONT}`;
       ctx.fillText(t.menuNoRecords, 1026, 300);
       ctx.fillText(t.menuStartFirstRound, 1026, 338);
     } else {
@@ -263,13 +264,13 @@ export class MainMenuUI {
         ctx.fill();
 
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 24px system-ui, sans-serif';
+        ctx.fillStyle = COLORS.white;
+        ctx.font = `800 24px ${UI_FONT}`;
         ctx.fillText(`${medals[i]} ${entry.icon} ${entry.playerName}`, 830, y + 3, 250);
 
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#ffd166';
-        ctx.font = '800 26px system-ui, sans-serif';
+        ctx.fillStyle = COLORS.gold;
+        ctx.font = `800 26px ${UI_FONT}`;
         ctx.fillText(`${entry.score}`, 1222, y + 3);
       }
     }
@@ -277,8 +278,8 @@ export class MainMenuUI {
     if (mode === 'team') {
       const pct = Math.min(1, team.giftsSaved / Math.max(1, team.goal));
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#ff8fab';
-      ctx.font = '800 20px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.pink;
+      ctx.font = `800 20px ${UI_FONT}`;
       ctx.fillText(t.menuTeamSleigh(team.giftsSaved, team.goal), 816, 566, 315);
 
       drawRoundedRect(ctx, 816, 586, 310, 22, 11);
@@ -286,7 +287,7 @@ export class MainMenuUI {
       ctx.fill();
       if (pct > 0) {
         drawRoundedRect(ctx, 816, 586, Math.max(22, 310 * pct), 22, 11);
-        ctx.fillStyle = '#6ef3d6';
+        ctx.fillStyle = COLORS.mint;
         ctx.fill();
       }
 
@@ -306,7 +307,7 @@ export class MainMenuUI {
           {
             bg: 'rgba(255, 255, 255, 0.12)',
             hoverBg: 'rgba(239, 71, 111, 0.7)',
-            font: '700 20px system-ui, sans-serif',
+            font: `700 20px ${UI_FONT}`,
             radius: 10,
           }
         );
@@ -325,10 +326,10 @@ export class MainMenuUI {
       t.menuStartButton(active.icon, active.name),
       () => this.actions.onStartRound(),
       {
-        bg: '#ff5964',
-        hoverBg: '#ff7b54',
-        border: '#ffd166',
-        font: '900 36px system-ui, sans-serif',
+        bg: COLORS.red,
+        hoverBg: COLORS.redHover,
+        border: COLORS.gold,
+        font: `900 36px ${UI_FONT}`,
         radius: 22,
       }
     );
@@ -340,8 +341,8 @@ export class MainMenuUI {
     this.panel.addButton(id, x, 676, 200, 98, button.label(), button.onClick, {
       bg: 'rgba(110, 243, 214, 0.2)',
       hoverBg: 'rgba(110, 243, 214, 0.45)',
-      border: '#6ef3d6',
-      font: '800 26px system-ui, sans-serif',
+      border: COLORS.mint,
+      font: `800 26px ${UI_FONT}`,
       radius: 22,
     });
   }
