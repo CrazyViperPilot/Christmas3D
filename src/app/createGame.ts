@@ -73,7 +73,7 @@ function createSystems(canvas: HTMLCanvasElement): GameSystems {
   const particles = new ParticleBurstPool(scene);
   const launcher = new SnowballLauncher(scene, bus, input, particles);
   const gifts = new GiftManager(particles);
-  const goblins = new GoblinManager(bus, launcher, gifts, particles, props.hidingSpots);
+  const goblins = new GoblinManager(bus, launcher, gifts, particles, props.hidingSpots, engine.camera);
   const lasso = new StarLasso(scene, bus, input, gifts, sleigh, particles);
   // Before WaveDirector: it must count a saved gift before that gift can end the round.
   const score = new ScoreManager(bus);

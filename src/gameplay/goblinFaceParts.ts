@@ -18,6 +18,15 @@ const EYE_X = 0.092;
 const EYE_Y = 0.045;
 const EYE_Z = 0.186;
 
+/** Builds everything a face can show, so that no mood has to be built in the middle of the game. */
+export function prepareFaces(): void {
+  for (const expression of Object.keys(FACES) as GoblinExpression[]) {
+    faceGeometry(expression);
+    if (expression !== 'blink') pupilGeometry(expression);
+  }
+  dizzyStarsGeometry();
+}
+
 /** Whites of the eyes, brows and mouth in one mesh; the origin is the middle of the head. */
 export function faceGeometry(expression: GoblinExpression): THREE.BufferGeometry {
   return sharedGeometry(`goblin-face-${expression}`, () => mergeParts(FACES[expression]()));

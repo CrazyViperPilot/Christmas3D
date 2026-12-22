@@ -95,6 +95,7 @@ export function buildGoblinVisual(
   const face = add(head, faceGeometry('cheeky'), faceMaterial());
   face.name = 'GoblinFace';
   const pupils = add(head, pupilGeometry('cheeky'), faceMaterial());
+  pupils.name = 'GoblinPupils';
 
   // Oversized floppy elf hat, tilted back so the overhead gift sits clearly
   const hatTipGroup = new THREE.Group();

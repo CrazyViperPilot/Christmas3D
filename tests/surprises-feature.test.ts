@@ -41,6 +41,25 @@ describe('Hinweise der Überraschungen', () => {
     expect(hints()[0]).toBe(pl.surprisesEscapedHint);
   });
 
+  it.each([
+    ['einem Treffer', 'goblin:hit', { goblinId: 'g', isGolden: false, ...at }],
+    ['einem geretteten Geschenk', 'gift:saved', { giftType: 'normal', points: 100, totalSaved: 1 }],
+  ] as const)('nach %s bleibt der Hinweis dazu 5 s stehen', (_name, event, payload) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const { ctx, step, hints } = startGame();
+    ctx.bus.emit(event, payload as never);
+    ctx.bus.emit('goblin:escaped', at);
+    expect(hints()).not.toContain(de.surprisesEscapedHint);
+    step(5.1);
+    ctx.bus.emit('goblin:escaped', at);
+    expect(hints()).toContain(de.surprisesEscapedHint);
+    // A hit must not shorten the 10 s until the next one
+    ctx.bus.emit(event, payload as never);
+    step(6);
+    ctx.bus.emit('goblin:escaped', at);
+    expect(hints().filter((h) => h === de.surprisesEscapedHint)).toHaveLength(1);
+  });
+
   it('beim Boss bleibt das Schild frei', () => {
     const { ctx, hints } = startGame();
     ctx.waves.skipToBoss();
@@ -76,5 +95,44 @@ describe('Hinweise der Überraschungen', () => {
     expect(hints()).toContain(de.surprisesStarCaughtHint);
     step(5);
     expect(ctx.launcher.isTurboActive()).toBe(false);
+    const { shotsFired, accuracyPercent, goblinsHit } = ctx.score.buildRoundResult();
+    expect({ shotsFired, accuracyPercent, goblinsHit }).toEqual({
+      shotsFired: 1,
+      accuracyPercent: 100,
+      goblinsHit: 0,
+    });
+  });
+});
+
+describe('Kobold-Parade, wenn die Runde endet', () => {
+  /** Plays until the parade has set off with two of its five goblins. */
+  function startParade() {
+    vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    const game = startGame();
+    const spawn = vi.spyOn(game.ctx.goblins, 'spawnGoblin');
+    const marchers = () => spawn.mock.calls.filter(([, , path]) => path).length;
+    for (let i = 0; i < 1500 && marchers() < 2; i++) game.step(0.05);
+    expect(marchers()).toBe(2);
+    return { ...game, marchers };
+  }
+
+  it('im Menü kommt niemand mehr hinterher', () => {
+    const { ctx, step, marchers } = startParade();
+    ctx.screens.openMainMenu();
+    expect(ctx.goblins.group.children).toHaveLength(0);
+    step(30);
+    expect(marchers()).toBe(2);
+    expect(ctx.goblins.group.children).toHaveLength(0);
+  });
+
+  it('nach einem Neustart beginnt sie in Welle 2 von vorn', () => {
+    const { ctx, step, hints, marchers } = startParade();
+    ctx.screens.startRound();
+    step(30);
+    expect(marchers()).toBe(2);
+    for (let i = 0; i < 1500 && marchers() < 3; i++) step(0.05);
+    step(20);
+    expect(marchers()).toBe(2 + 5);
+    expect(hints().filter((h) => h === de.surprisesParadeHint)).toHaveLength(2);
   });
 });

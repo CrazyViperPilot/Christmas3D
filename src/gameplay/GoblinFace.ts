@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from '../core/Config';
 import {
   dizzyStarsGeometry,
   faceGeometry,
@@ -23,6 +22,8 @@ const HAT_JUMP = 0.09;
 /** Brings a goblin's head to life: moods, blinking and a look that follows the player. */
 export class GoblinFace {
   private readonly visual: GoblinVisual;
+  /** Where the player's eyes are right now, in the world. */
+  private readonly player: THREE.Vector3;
   private readonly hatY: number;
   private mood: GoblinMood = 'cheeky';
   private expression: GoblinExpression = 'cheeky';
@@ -30,8 +31,9 @@ export class GoblinFace {
   private nextBlink = randomPause();
   private stars: THREE.Mesh | null = null;
 
-  constructor(visual: GoblinVisual) {
+  constructor(visual: GoblinVisual, player: THREE.Vector3) {
     this.visual = visual;
+    this.player = player;
     this.hatY = visual.hatTipGroup.position.y;
   }
 
@@ -94,13 +96,13 @@ export class GoblinFace {
   }
 
   private lookAtPlayer(dt: number, body: THREE.Object3D): void {
-    const { x, y, z } = body.position;
-    const towardsPlayer = wrapAngle(Math.atan2(-x, -z) - body.rotation.y);
+    const towardsPlayer = wrapAngle(angleTowards(body.position, this.player) - body.rotation.y);
     this.turnHead(THREE.MathUtils.clamp(towardsPlayer, -HEAD_TURN_MAX, HEAD_TURN_MAX), dt);
 
     const rest = wrapAngle(towardsPlayer - this.visual.head.rotation.y);
-    const height = WORLD_CONFIG.desktopEyeHeight - y - this.visual.head.position.y * body.scale.y;
-    const up = Math.atan2(height, Math.hypot(x, z));
+    const { x, y, z } = body.position;
+    const height = this.player.y - y - this.visual.head.position.y * body.scale.y;
+    const up = Math.atan2(height, Math.hypot(this.player.x - x, this.player.z - z));
     const slideX = THREE.MathUtils.clamp(rest * 1.6, -1, 1) * PUPIL_REACH;
     const slideY = THREE.MathUtils.clamp(up * 2.5, -1, 1) * PUPIL_REACH;
     // Follow the round eyeball instead of floating beside it
@@ -123,6 +125,11 @@ export class GoblinFace {
 
 function randomPause(): number {
   return BLINK_MIN_PAUSE + Math.random() * (BLINK_MAX_PAUSE - BLINK_MIN_PAUSE);
+}
+
+/** Turn around the y axis with which something at `from` faces `to`. */
+export function angleTowards(from: THREE.Vector3, to: THREE.Vector3): number {
+  return Math.atan2(to.x - from.x, to.z - from.z);
 }
 
 /** Same direction, between -PI and PI. */

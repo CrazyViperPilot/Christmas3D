@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { DIFFICULTIES, DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
 import { GiftManager } from './Gift';
-import { Goblin } from './Goblin';
+import { Goblin, TEASE_SECONDS } from './Goblin';
+import { prepareFaces } from './goblinFaceParts';
 import { createPath, type GoblinKind, type GoblinPath } from './goblinPaths';
 import { disposeOwned } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
 import { createWinterLayout, withoutBossPortal, type PlayLayout } from './PlayLayout';
+import { findTeaseAge } from './sight';
 import { SnowballLauncher } from './SnowballLauncher';
 
 /** A snowball that comes closer than this (m) makes a goblin jump. */
@@ -23,6 +25,9 @@ export class GoblinManager {
   private readonly launcher: SnowballLauncher;
   private readonly gifts: GiftManager;
   private readonly particles: ParticleBurstPool;
+  private readonly camera: THREE.Object3D;
+  /** Where the camera is in this frame; all goblins look there. */
+  private readonly player = new THREE.Vector3();
 
   private readonly goblins: Goblin[] = [];
   /** The one new goblins use: `fullLayout`, or the one without the boss's portal. */
@@ -40,12 +45,16 @@ export class GoblinManager {
     launcher: SnowballLauncher,
     gifts: GiftManager,
     particles: ParticleBurstPool,
-    hidingSpots: THREE.Vector3[]
+    hidingSpots: THREE.Vector3[],
+    camera: THREE.Object3D
   ) {
     this.bus = bus;
     this.launcher = launcher;
     this.gifts = gifts;
     this.particles = particles;
+    this.camera = camera;
+    camera.getWorldPosition(this.player);
+    prepareFaces();
     this.layout = this.fullLayout = createWinterLayout(hidingSpots);
     this.bossLayout = withoutBossPortal(this.layout);
 
@@ -92,6 +101,9 @@ export class GoblinManager {
   /** @param path instead of a random way through the current layout; several goblins may share it */
   public spawnGoblin(kind: GoblinKind, isGolden = false, path?: GoblinPath): Goblin {
     const id = `goblin-${this.nextId++}`;
+    const ownPath = path ?? createPath(kind, this.layout, this.getSpeed(), Math.random);
+    // Between portals it says goodbye right in front of the player anyway
+    const teases = !path && this.layout.portals.length === 0;
 
     const goblin = new Goblin(
       {
@@ -99,8 +111,10 @@ export class GoblinManager {
         kind,
         isGolden,
         speed: this.getSpeed(),
-        path: path ?? createPath(kind, this.layout, this.getSpeed(), Math.random),
+        path: ownPath,
         fullScale: this.layout.goblinScale,
+        teaseAge: teases ? findTeaseAge(ownPath, this.layout, TEASE_SECONDS) : null,
+        player: this.player,
       },
       {
         onHit: (hitGoblin, giftWorldPos, hitPoint) => {
@@ -139,6 +153,7 @@ export class GoblinManager {
   }
 
   public update(dt: number, elapsed: number): void {
+    this.camera.getWorldPosition(this.player);
     this.launcher.forEachSnowball(this.startleNearby);
 
     for (let i = this.goblins.length - 1; i >= 0; i--) {

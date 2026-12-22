@@ -40,6 +40,18 @@ function countStartGeometries(): number {
   return renderer.info.memory.geometries;
 }
 
+/** From now on every round has a parade: if only a later one had it, its new parts would look like a leak. */
+function paradeInEveryRound(): void {
+  const { bus } = window.__game!;
+  const emit = bus.emit.bind(bus);
+  bus.emit = (event: string, payload: unknown) => {
+    const { random } = Math;
+    if (event === 'wave:changed') Math.random = () => 0.1;
+    emit(event, payload);
+    Math.random = random;
+  };
+}
+
 /** Plays one round in fast-forward, in steps of 0.05 s. */
 function playRound({ secondsPerHit, framesPerSecond }: PlayStyle): RoundUsage {
   const { engine, waveDirector, goblins, snowmanBoss, starLasso } = window.__game!;
@@ -82,6 +94,7 @@ test('drei Runden bleiben im Speicher- und Zeichenbudget', async ({ page }) => {
   // Same 16:9 view in small: software rendering is slow, and the size does not change the counts.
   await page.setViewportSize({ width: 320, height: 180 });
   const start = await page.evaluate(countStartGeometries);
+  await page.evaluate(paradeInEveryRound);
 
   let first: RoundUsage | undefined;
   for (let round = 1; round <= 3; round++) {

@@ -6,7 +6,7 @@ import { ShootingStar } from './ShootingStar';
 const GOLD = '#ffd166';
 /** Goblins escape all the time; saying so each time would only cover the useful hints. */
 const ESCAPED_HINT_PAUSE = 10;
-/** Time to read a rarer hint before an escaped goblin may talk over it. */
+/** Time to read a rarer or more useful hint before an escaped goblin may talk over it. */
 const READING_SECONDS = 5;
 
 /** Shooting star, goblin parade and what the sign says about escaped goblins. */
@@ -16,6 +16,9 @@ export const surprises: Feature = {
     const random = (): number => Math.random();
     let quietSeconds = 0;
     let starSeenThisRound = false;
+    const keepQuiet = (seconds: number): void => {
+      quietSeconds = Math.max(quietSeconds, seconds);
+    };
 
     const star = new ShootingStar({ bus, launcher, goblins, particles, random });
     engine.scene.add(star.group);
@@ -25,7 +28,7 @@ export const surprises: Feature = {
       random,
       onStart: () => {
         hud.showHint(() => i18n.t.surprisesParadeHint);
-        quietSeconds = READING_SECONDS;
+        keepQuiet(READING_SECONDS);
       },
     });
 
@@ -34,6 +37,9 @@ export const surprises: Feature = {
       quietSeconds = 0;
       starSeenThisRound = false;
     });
+    // Both put a hint about the gift on the sign
+    bus.on('goblin:hit', () => keepQuiet(READING_SECONDS));
+    bus.on('gift:saved', () => keepQuiet(READING_SECONDS));
     bus.on('goblin:escaped', () => {
       // During the finale the sign belongs to the boss
       if (quietSeconds > 0 || stateMachine.state !== 'PLAYING') return;
@@ -43,11 +49,11 @@ export const surprises: Feature = {
     bus.on('star:appeared', () => {
       if (starSeenThisRound) return;
       starSeenThisRound = true;
-      quietSeconds = READING_SECONDS;
+      keepQuiet(READING_SECONDS);
       hud.showHint(() => i18n.t.surprisesStarHint);
     });
     bus.on('star:caught', () => {
-      quietSeconds = READING_SECONDS;
+      keepQuiet(READING_SECONDS);
       popups.spawn(star.group.position, i18n.t.surprisesStarCaughtPopup, GOLD, 1.3);
       input.pulseLauncherHaptic(0.7, 110);
       hud.showHint(() => i18n.t.surprisesStarCaughtHint);

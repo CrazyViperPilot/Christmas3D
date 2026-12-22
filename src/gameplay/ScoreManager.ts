@@ -42,6 +42,10 @@ export class ScoreManager {
       this.addScaledPoints(base);
     });
 
+    this.bus.on('star:caught', () => {
+      this.shotsHit++;
+    });
+
     this.bus.on('boss:hit', () => {
       this.shotsHit++;
       this.bumpCombo();

@@ -86,7 +86,9 @@ export function createRound(difficulty: DifficultyId = 'snowflake'): RoundHarnes
   const particles = new ParticleBurstPool(scene);
   const sleigh = new Sleigh();
   const gifts = new GiftManager(particles);
-  const goblins = new GoblinManager(bus, launcher, gifts, particles, new WorldProps().hidingSpots);
+  const camera = new THREE.Object3D();
+  camera.position.set(0, 1.42, 0);
+  const goblins = new GoblinManager(bus, launcher, gifts, particles, new WorldProps().hidingSpots, camera);
   const lasso = new StarLasso(scene, bus, input, gifts, sleigh, particles);
   // ScoreManager must subscribe before WaveDirector, otherwise the mega gift is missing in the result.
   const score = new ScoreManager(bus);

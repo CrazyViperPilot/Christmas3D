@@ -10,6 +10,8 @@ export interface AimTarget {
   id: string;
   hitRadius: number;
   isActive(): boolean;
+  /** False if snowballs burst on it but aim assist should leave it alone; without it always true. */
+  attractsAim?(): boolean;
   getWorldCenter(target: THREE.Vector3): THREE.Vector3;
   onHit(hitPoint: THREE.Vector3): void;
 }
@@ -52,6 +54,10 @@ export class SnowballLauncher {
   private recoilOffset = 0;
   private muzzleFlash = 0;
   private turboRemaining = 0;
+
+  /** Only used inside `forEachSnowball`, which runs every frame and must not create functions. */
+  private visitPosition: (position: THREE.Vector3) => void = () => undefined;
+  private readonly visitSnowball = (sb: SnowballItem): void => this.visitPosition(sb.group.position);
 
   private readonly tmpMuzzlePos = new THREE.Vector3();
   private readonly tmpTargetPos = new THREE.Vector3();
@@ -158,7 +164,8 @@ export class SnowballLauncher {
 
   /** Visits the position of every snowball in the air. Read only; do not keep the vectors. */
   public forEachSnowball(visit: (position: THREE.Vector3) => void): void {
-    this.pool.forEachActive((sb) => visit(sb.group.position));
+    this.visitPosition = visit;
+    this.pool.forEachActive(this.visitSnowball);
   }
 
   public activateTurbo(durationSeconds = 7): void {
@@ -314,7 +321,7 @@ export class SnowballLauncher {
 
     for (let i = 0; i < this.targets.length; i++) {
       const target = this.targets[i];
-      if (!target.isActive()) continue;
+      if (!target.isActive() || target.attractsAim?.() === false) continue;
 
       target.getWorldCenter(this.tmpTargetPos);
       this.tmpToTarget.subVectors(this.tmpTargetPos, aimOrigin);

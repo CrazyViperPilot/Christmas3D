@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GiftVisualPalette, pickGiftPalette } from './Gift';
 import type { GoblinMood } from './goblinFaceParts';
-import { GoblinFace, wrapAngle } from './GoblinFace';
+import { angleTowards, GoblinFace, wrapAngle } from './GoblinFace';
 import { GoblinGait } from './GoblinGait';
 import type { GoblinKind, GoblinPath, PathSample } from './goblinPaths';
+import { poseGiggling, poseSittingDizzy, poseWavingArm } from './goblinPoses';
 import { buildGoblinVisual, type GoblinVisual } from './goblinVisual';
 import { ParticleBurstPool } from './ParticleBurstPool';
 import { AimTarget } from './SnowballLauncher';
@@ -22,6 +23,13 @@ const MIN_TARGET_SCALE = 0.1;
 
 const SURPRISE_SECONDS = 0.6;
 const WAVE_SECONDS = 0.8;
+/** So long it laughs and waves in passing, while it can still be hit. */
+export const TEASE_SECONDS = 1;
+/** Share of the way from its heading towards the player that it turns meanwhile. */
+const TEASE_TURN = 0.6;
+const TEASE_HOP = 0.4;
+/** An arm goes up or down in this time. */
+const ARM_SECONDS = 0.15;
 /** Two hops backwards, for a goblin that was hit while it waved. */
 const FLEE_SECONDS = 0.9;
 const FLEE_HOPS = 2;
@@ -48,6 +56,10 @@ interface GoblinSpawnConfig {
   speed: number;
   /** Size while walking about; paths may be smaller at their ends. */
   fullScale: number;
+  /** Path age at which it starts to wave in passing; null = it only waves once it has escaped. */
+  teaseAge: number | null;
+  /** The player's eyes in the world, kept up to date by the owner. */
+  player: THREE.Vector3;
 }
 
 interface GoblinCallbacks {
@@ -77,6 +89,8 @@ export class Goblin {
   private readonly pathSample: PathSample;
   /** Path age of the last moment in full size: there an escaping goblin stops to wave. */
   private readonly farewellAge: number;
+  private readonly teaseAge: number;
+  private readonly player: THREE.Vector3;
   private readonly callbacks: GoblinCallbacks;
 
   private state: GoblinState = 'active';
@@ -84,6 +98,7 @@ export class Goblin {
   /** Seconds in the current state; only counted after the active part. */
   private stateAge = 0;
   private surpriseRemaining = 0;
+  private hasTeased = false;
   private readonly tumbleVelocity = new THREE.Vector3();
 
   private readonly tmpVec = new THREE.Vector3();
@@ -101,18 +116,21 @@ export class Goblin {
     this.bodyPivot = new THREE.Group();
     this.group.add(this.bodyPivot);
     this.visual = buildGoblinVisual(this.bodyPivot, cfg.kind, cfg.isGolden, this.giftPalette);
-    this.face = new GoblinFace(this.visual);
+    this.player = cfg.player;
+    this.face = new GoblinFace(this.visual, cfg.player);
     this.gait = new GoblinGait(cfg.kind, cfg.isGolden, cfg.speed, this.bodyPivot, this.visual);
 
     this.path = cfg.path;
     this.pathSample = { position: this.group.position, rotationY: 0, scale: 1 };
     this.farewellAge = this.findFarewellAge(cfg.fullScale);
+    this.teaseAge = cfg.teaseAge ?? Infinity;
     this.followPath();
 
     this.aimTarget = {
       id: this.id,
       hitRadius: (cfg.kind === 'sledder' ? 0.68 : 0.62) * Math.max(MIN_HIT_SCALE, cfg.fullScale),
       isActive: () => this.stopsSnowballs() && this.group.scale.x > MIN_TARGET_SCALE,
+      attractsAim: () => this.isActive(),
       getWorldCenter: (target: THREE.Vector3) => {
         target.set(0, 0.85, 0);
         return this.group.localToWorld(target);
@@ -158,7 +176,7 @@ export class Goblin {
     this.visual.carriedGiftGroup.getWorldPosition(giftWorldPos);
     this.visual.carriedGiftGroup.visible = false;
 
-    const away = this.group.position.clone().setY(0).normalize();
+    const away = this.group.position.clone().sub(this.player).setY(0).normalize();
     const size = this.group.scale.y;
     this.tumbleVelocity
       .set(
@@ -197,7 +215,28 @@ export class Goblin {
     this.followPath();
     const moved = before.subVectors(this.group.position, before);
     this.gait.update(dt, elapsed, this.group, moved, particles);
+    this.updateTease();
     return true;
+  }
+
+  /** "You can't catch me!" on its way past the player: waves and laughs without slowing down. */
+  private updateTease(): void {
+    const seconds = this.age - this.teaseAge;
+    if (seconds < 0 || this.hasTeased) return;
+    const raised = THREE.MathUtils.clamp(Math.min(seconds, TEASE_SECONDS - seconds) / ARM_SECONDS, 0, 1);
+    this.group.rotation.y += raised * TEASE_TURN * this.turnToPlayer();
+    poseWavingArm(this.visual, seconds, raised);
+    // Standing still, it hops so that it can be seen above whatever is in front of it
+    if (this.kind === 'peeker') {
+      this.bodyPivot.position.y = raised * TEASE_HOP * Math.abs(Math.sin(seconds * Math.PI * 3));
+    }
+    this.hasTeased = seconds >= TEASE_SECONDS;
+    if (this.surpriseRemaining <= 0) this.setMood(this.hasTeased ? 'cheeky' : 'laughing');
+  }
+
+  /** Angle around the y axis still missing until it faces the player. */
+  private turnToPlayer(): number {
+    return wrapAngle(angleTowards(this.group.position, this.player) - this.group.rotation.y);
   }
 
   /** Escaped goblins are worth nothing, but a snowball must not fly through them. */
@@ -227,18 +266,10 @@ export class Goblin {
 
   /** Stands at the edge, laughs and waves; then takes the rest of its path or hops into the snow. */
   private updateFarewell(dt: number, particles: ParticleBurstPool): boolean {
-    const { x, z } = this.group.position;
-    const turn = wrapAngle(Math.atan2(-x, -z) - this.group.rotation.y);
-    this.group.rotation.y += turn * Math.min(1, dt * 12);
+    this.group.rotation.y += this.turnToPlayer() * Math.min(1, dt * 12);
 
-    const giggle = Math.abs(Math.sin(this.stateAge * 16));
-    this.bodyPivot.position.set(0, giggle * 0.07, 0);
-    this.bodyPivot.rotation.set(0, 0, Math.sin(this.stateAge * 8) * 0.07);
-    this.bodyPivot.scale.set(1 + giggle * 0.03, 1 - giggle * 0.05, 1 + giggle * 0.03);
-    const raised = Math.min(1, this.stateAge / 0.15);
-    this.visual.wavingArm.rotation.z = raised * (0.55 + Math.sin(this.stateAge * 19) * 0.35);
-    // The other hand holds the gift alone
-    this.visual.carriedGiftGroup.rotation.z = raised * -0.16;
+    poseGiggling(this.bodyPivot, this.stateAge);
+    poseWavingArm(this.visual, this.stateAge, Math.min(1, this.stateAge / ARM_SECONDS));
 
     if (this.state === 'waving') {
       if (this.stateAge >= WAVE_SECONDS) {
@@ -257,9 +288,9 @@ export class Goblin {
 
   private updateFleeing(dt: number, particles: ParticleBurstPool): boolean {
     const { position, scale } = this.group;
-    const back = (FLEE_SPEED * scale.y * dt) / Math.max(0.1, Math.hypot(position.x, position.z));
-    position.x += position.x * back;
-    position.z += position.z * back;
+    const away = angleTowards(this.player, position);
+    position.x += Math.sin(away) * FLEE_SPEED * scale.y * dt;
+    position.z += Math.cos(away) * FLEE_SPEED * scale.y * dt;
 
     const progress = Math.min(1, this.stateAge / FLEE_SECONDS);
     const hop = Math.abs(Math.sin(progress * FLEE_HOPS * Math.PI));
@@ -281,8 +312,7 @@ export class Goblin {
   }
 
   private updateTumbling(dt: number, particles: ParticleBurstPool): boolean {
-    const facePlayer = Math.atan2(-this.group.position.x, -this.group.position.z);
-    this.group.rotation.y += wrapAngle(facePlayer - this.group.rotation.y) * Math.min(1, dt * 7);
+    this.group.rotation.y += this.turnToPlayer() * Math.min(1, dt * 7);
 
     const flip = Math.min(1, this.stateAge / FLIP_SECONDS);
     if (flip < 1) {
@@ -294,25 +324,11 @@ export class Goblin {
       this.bodyPivot.scale.setScalar(1);
       return true;
     }
-    this.sitDizzy(this.stateAge - FLIP_SECONDS);
+    this.group.position.y = 0;
+    const size = THREE.MathUtils.clamp((TUMBLE_SECONDS - this.stateAge) / POOF_SECONDS, 0.05, 1);
+    poseSittingDizzy(this.bodyPivot, this.visual, this.stateAge - FLIP_SECONDS, size);
 
     return this.stateAge < TUMBLE_SECONDS || this.vanish(particles, 'hit', 14);
-  }
-
-  private sitDizzy(seconds: number): void {
-    this.group.position.y = 0;
-    for (const foot of this.visual.feet) {
-      foot.position.z = 0.3;
-      foot.position.y = 0.16;
-      foot.rotation.x = -1;
-    }
-    // Plops down like a jelly, sways and finally shrinks away
-    const plop = Math.exp(-seconds * 8) * Math.cos(seconds * 26) * 0.3;
-    const left = TUMBLE_SECONDS - FLIP_SECONDS - seconds;
-    const size = THREE.MathUtils.clamp(left / POOF_SECONDS, 0.05, 1);
-    this.bodyPivot.scale.set(size * (1 + plop * 0.6), size * (1 - plop), size * (1 + plop * 0.6));
-    this.bodyPivot.position.set(0, this.kind === 'sledder' ? 0 : -0.08, 0);
-    this.bodyPivot.rotation.set(-0.08, 0, Math.sin(seconds * 9) * 0.12);
   }
 
   private followPath(): boolean {

@@ -37,7 +37,10 @@ function createClearing() {
   } as unknown as InputManager;
   const launcher = new SnowballLauncher(scene, bus, input, particles);
   const gifts = new GiftManager(particles);
-  const goblins = new GoblinManager(bus, launcher, gifts, particles, [new THREE.Vector3(-5.8, 0, -5.2)]);
+  const camera = new THREE.Object3D();
+  camera.position.set(0, 1.42, 0);
+  const spots = [new THREE.Vector3(-5.8, 0, -5.2)];
+  const goblins = new GoblinManager(bus, launcher, gifts, particles, spots, camera);
   const escaped = vi.fn();
   bus.on('goblin:escaped', escaped);
   let elapsed = 0;
@@ -45,6 +48,8 @@ function createClearing() {
     bus,
     gifts,
     goblins,
+    launcher,
+    camera,
     escaped,
     step(seconds: number, eachStep?: () => void) {
       for (let i = Math.round(seconds / STEP); i > 0; i--) {
@@ -156,6 +161,138 @@ describe('Launen', () => {
   });
 });
 
+describe('Blick zur echten Spielerin', () => {
+  /** In the living room, right in front of the player: stands there for `seconds` and escapes then. */
+  const standingFor = (seconds: number): GoblinPath => ({
+    sample(age, out) {
+      out.position.set(0, 0, -1.8);
+      out.rotationY = 0;
+      out.scale = 0.6;
+      return age < seconds;
+    },
+  });
+  const beside = Math.atan2(1, 1.2);
+
+  function meet(height: number, seconds: number) {
+    const clearing = createClearing();
+    clearing.goblins.setLayout(room);
+    clearing.camera.position.set(1, height, -0.6);
+    const goblin = clearing.goblins.spawnGoblin('peeker', false, standingFor(seconds));
+    const head = (goblin.group.getObjectByName('GoblinFace') as THREE.Mesh).parent as THREE.Group;
+    return { ...clearing, goblin, head, pupils: head.getObjectByName('GoblinPupils') as THREE.Mesh };
+  }
+
+  it('Kopf und Pupillen folgen ihr, auch wenn sie sich setzt', () => {
+    const { camera, head, pupils, step } = meet(1.42, 60);
+    step(1);
+    expect(head.rotation.y).toBeCloseTo(beside, 1);
+    expect(pupils.position.y).toBeGreaterThan(0.015);
+    camera.position.y = 0.35;
+    step(1);
+    expect(pupils.position.y).toBeLessThan(-0.005);
+    camera.position.x = -1;
+    step(1);
+    expect(head.rotation.y).toBeCloseTo(-beside, 1);
+  });
+
+  it('findet die Kamera auch in einem verschobenen Gestell', () => {
+    const { camera, head, step } = meet(1.42, 60);
+    const rig = new THREE.Group();
+    rig.position.x = -2;
+    rig.add(camera);
+    step(1);
+    expect(head.rotation.y).toBeCloseTo(-beside, 1);
+  });
+
+  it('zum Winken dreht er sich zu ihr, und verscheucht hüpft er von ihr weg', () => {
+    const { goblin, step } = meet(1.42, 1);
+    step(1.7);
+    expect(goblin.getMood()).toBe('laughing');
+    expect(goblin.group.rotation.y).toBeCloseTo(beside, 1);
+    goblin.aimTarget.onHit(goblin.group.position.clone());
+    step(0.5);
+    expect(goblin.group.position.x).toBeLessThan(-0.1);
+  });
+
+  it('auch mit Drehwurm sitzt er am Ende zu ihr hin', () => {
+    const { goblin, step } = meet(1.42, 60);
+    step(0.5);
+    goblin.triggerHit(goblin.group.position.clone());
+    step(1.2);
+    const { x, z } = goblin.group.position;
+    expect(goblin.group.rotation.y).toBeCloseTo(Math.atan2(1 - x, -0.6 - z), 1);
+  });
+});
+
+it('nur wer noch etwas bringt, zieht die Zielhilfe an', () => {
+  const { bus, goblins, launcher, step } = createClearing();
+  /** Throws a bit beside the goblin; with aim assist the ball turns towards it. */
+  const isPulled = (goblin: Goblin): boolean => {
+    const middle = goblin.aimTarget.getWorldCenter(new THREE.Vector3());
+    const start = middle.clone().add(new THREE.Vector3(0.5, 0, 5));
+    step(0.25);
+    const others = new Set<THREE.Vector3>();
+    launcher.forEachSnowball((ball) => others.add(ball));
+    launcher.tryFire(start, new THREE.Vector3(0, 0, -1));
+    let ball = start;
+    launcher.forEachSnowball((position) => {
+      if (!others.has(position)) ball = position;
+    });
+    step(STEP);
+    expect(ball.z).toBeLessThan(start.z);
+    return ball.x < start.x - 0.01;
+  };
+  const endsSoon: GoblinPath = {
+    sample(age, out) {
+      standing.sample(age, out);
+      return age < 1;
+    },
+  };
+  const hit = vi.fn();
+  bus.on('goblin:hit', hit);
+
+  const goblin = goblins.spawnGoblin('peeker', false, endsSoon);
+  expect(isPulled(goblin)).toBe(true);
+  goblins.clearAll();
+  // Until the first ball is gone
+  step(2);
+  const waving = goblins.spawnGoblin('peeker', false, endsSoon);
+  step(1);
+  expect(waving.isActive()).toBe(false);
+  expect(waving.aimTarget.isActive()).toBe(true);
+  expect(isPulled(waving)).toBe(false);
+  waving.aimTarget.onHit(waving.group.position.clone());
+  expect(isPulled(waving)).toBe(false);
+  goblins.clearAll();
+  const dizzy = goblins.spawnGoblin('peeker', false, standing);
+  dizzy.triggerHit(dizzy.group.position.clone());
+  expect(isPulled(dizzy)).toBe(false);
+});
+
+it('alle Gesichter sind fertig, bevor der erste Kobold kommt', async () => {
+  // Fresh modules, because the other tests have built all faces already
+  vi.resetModules();
+  const { sharedGeometry } = await import('../src/gameplay/meshCache');
+  const fresh = await import('../src/gameplay/Goblin');
+  const unused = null as never;
+  new fresh.GoblinManager(unused, unused, unused, unused, [], new THREE.Object3D());
+  const build = vi.fn(() => new THREE.BufferGeometry());
+  for (const key of [
+    'goblin-face-cheeky',
+    'goblin-face-blink',
+    'goblin-face-surprised',
+    'goblin-face-dizzy',
+    'goblin-face-laughing',
+    'goblin-pupils',
+    'goblin-pupils-small',
+    'goblin-pupils-dizzy',
+    'goblin-dizzy-stars',
+  ]) {
+    sharedGeometry(key, build);
+  }
+  expect(build).not.toHaveBeenCalled();
+});
+
 describe('Entkommen', () => {
   it.each([
     ['Winterlichtung', null],
@@ -167,7 +304,7 @@ describe('Entkommen', () => {
       const goblin = goblins.spawnGoblin(kind);
       const spots: THREE.Vector3[] = [];
       step(40, () => {
-        if (goblin.getMood() === 'laughing' && !goblin.isDone()) spots.push(goblin.group.position.clone());
+        if (goblin.getMood() === 'laughing' && !goblin.isActive() && !goblin.isDone()) spots.push(goblin.group.position.clone());
       });
       expect(goblin.isDone()).toBe(true);
       expect(escaped).toHaveBeenCalledTimes(1);
@@ -224,7 +361,7 @@ describe('Entkommen', () => {
 
     const goblin = goblins.spawnGoblin('runner');
     let waiting = 0;
-    while (goblin.getMood() !== 'laughing' && waiting++ < 1000) step(STEP);
+    while (goblin.isActive() && waiting++ < 1000) step(STEP);
     const spot = goblin.group.position.clone();
     throwPast(goblin, 0);
     expect(snowballs()).toBe(1);
@@ -251,7 +388,7 @@ describe('Entkommen', () => {
     const goblin = goblins.spawnGoblin('runner');
     let checked = false;
     step(20, () => {
-      if (goblin.getMood() !== 'laughing' || goblin.isDone() || checked) return;
+      if (goblin.isActive() || goblin.isDone() || checked) return;
       checked = true;
       expect(goblins.getActiveCount()).toBe(0);
       goblin.triggerHit(goblin.group.position.clone());

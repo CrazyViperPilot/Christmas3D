@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PlayLayout } from './PlayLayout';
+import { isInTheOpen } from './sight';
 
 /**
  * - runner:  waddles across the play area
@@ -17,6 +18,8 @@ export interface PathSample {
 export interface GoblinPath {
   /** Writes place, heading and size at `age` seconds into `out`; returns false once the path has ended. */
   sample(age: number, out: PathSample): boolean;
+  /** Age at which the goblin has shown itself for the last time and only runs away. */
+  readonly runsOffAt?: number;
 }
 
 /** Curves are tuned for lanes of this depth (winter clearing) and shrink with the layout. */
@@ -94,8 +97,9 @@ function createCrossing(
     start,
     end,
     curveWidth: 1.1 * stretch,
-    // Whole waves lead exactly into the target portal; the odd half wave ends beside the lane.
-    halfWaves: fromPortals ? 2 : 2.5,
+    // Three lead out of one portal and into the other from the front, so that its snow never hides
+    // the goblin; the odd half wave ends beside the lane.
+    halfWaves: fromPortals ? 3 : 2.5,
     seconds: fromPortals ? portalSeconds : (5.8 + random() * 1.4) / speed,
     facePlayer: 0,
     scale: layout.goblinScale,
@@ -153,12 +157,14 @@ class CrossingPath implements GoblinPath {
   }
 }
 
-/** Peeks out left and right of a hiding spot in turns, then leaves. */
+/** Peeks out left and right of a hiding spot, the last time where the player sees it best, then leaves. */
 class PeekerPath implements GoblinPath {
+  public readonly runsOffAt?: number;
+
   private readonly start = new THREE.Vector3();
   private readonly hidden = new THREE.Vector3();
-  /** Where the goblin shows itself: first side, other side. */
-  private readonly peeks: [THREE.Vector3, THREE.Vector3];
+  /** Where the goblin shows itself, one after the other. */
+  private readonly peeks: THREE.Vector3[];
   private readonly toPlayer: THREE.Vector3;
   private readonly peekSeconds: number;
   private readonly hideSeconds: number;
@@ -200,7 +206,11 @@ class PeekerPath implements GoblinPath {
         .clone()
         .addScaledVector(sideways, s * 1.05 * scale)
         .addScaledVector(this.toPlayer, forward);
-    this.peeks = [peekAt(side), peekAt(-side)];
+    this.peeks = [peekAt(side), peekAt(-side), peekAt(side)];
+    if (isBetterSeen(this.peeks[1], this.peeks[0], layout)) this.peeks[2] = this.peeks[1];
+    if (!this.fromPortal) {
+      this.runsOffAt = PEEK_COUNT * this.peekSeconds + (PEEK_COUNT - 1) * this.hideSeconds;
+    }
   }
 
   public sample(age: number, out: PathSample): boolean {
@@ -208,7 +218,7 @@ class PeekerPath implements GoblinPath {
     const round = Math.min(PEEK_COUNT - 1, Math.floor(age / cycle));
     const sincePeek = age - round * cycle;
     const sinceHide = sincePeek - this.peekSeconds;
-    const peek = this.peeks[round % 2];
+    const peek = this.peeks[round];
 
     out.scale = this.scale * this.portalGrowth(sincePeek, sinceHide);
     // Looks at the player while showing itself and keeps that heading on the way back
@@ -238,6 +248,13 @@ class PeekerPath implements GoblinPath {
       ? grown(sincePeek, PORTAL_GROW_SECONDS)
       : grown(PORTAL_GROW_SECONDS - sinceHide, PORTAL_GROW_SECONDS);
   }
+}
+
+/** Out in the open is best, then closer to straight ahead. */
+function isBetterSeen(a: THREE.Vector3, b: THREE.Vector3, layout: PlayLayout): boolean {
+  const open = isInTheOpen(a.x, a.z, layout);
+  if (open !== isInTheOpen(b.x, b.z, layout)) return open;
+  return Math.abs(a.x / a.z) < Math.abs(b.x / b.z);
 }
 
 /** Share of the full size after `time` of `duration` seconds, with soft start and end. */
