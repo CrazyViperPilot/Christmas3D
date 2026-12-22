@@ -190,7 +190,8 @@ export class Gift {
   }
 
   public update(dt: number, elapsed: number, particles: ParticleBurstPool): boolean {
-    this.age += dt;
+    // Starts anew after every catch, so a gift never vanishes right after the lasso held it
+    this.age = this.state === 'grabbed' ? 0 : this.age + dt;
     const halfSize = this.size * this.scale * 0.5;
 
     if (this.state === 'bouncing' || this.state === 'thrown') {

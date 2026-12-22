@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { i18n } from '../i18n';
 import { DiegeticHUD } from '../ui/DiegeticHUD';
 import type { Dom } from './dom';
@@ -22,6 +23,11 @@ export class Hud {
     this.systems = systems;
     systems.engine.scene.add(this.sign.group);
     i18n.onChange(() => this.refresh());
+  }
+
+  /** The wooden sign, for whoever moves it to another place. */
+  public getSignGroup(): THREE.Group {
+    return this.sign.group;
   }
 
   /** Shows a hint on the wooden sign. A function, so that it can follow a language switch. */

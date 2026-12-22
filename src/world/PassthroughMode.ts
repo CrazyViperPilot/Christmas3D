@@ -32,7 +32,8 @@ export class PassthroughMode {
   private readonly savedFog: THREE.Scene['fog'];
   private readonly portalRings: THREE.Mesh[] = [];
   private readonly swirls: THREE.Mesh[] = [];
-  private applyLayout: () => void = () => undefined;
+  /** Brings everything into the room (true) or back to the winter clearing. */
+  private applyLayout: (inRoom: boolean) => void = () => undefined;
   private active = false;
 
   constructor(
@@ -57,7 +58,7 @@ export class PassthroughMode {
     return this.active;
   }
 
-  /** Tells the mode what to rearrange; `sign` is the wooden score sign. */
+  /** Tells the mode what to rearrange; `sign` is the wooden score sign. A new call replaces the last one. */
   public setLayoutTargets<L extends PortalLayout>(options: {
     winter: L;
     room: L;
@@ -65,12 +66,14 @@ export class PassthroughMode {
     sign: THREE.Object3D;
   }): void {
     const { winter, room, targets, sign } = options;
-    this.buildSnowPortals(room);
+    // The sign has to be back in its winter place before that place is remembered
+    this.applyLayout(false);
+    if (this.portalRings.length === 0) this.buildSnowPortals(room);
 
     const winterSign = { position: sign.position.clone(), rotationY: sign.rotation.y };
-    this.applyLayout = () => {
-      for (const target of targets) target.setLayout(this.active ? room : winter);
-      if (this.active) {
+    this.applyLayout = (inRoom) => {
+      for (const target of targets) target.setLayout(inRoom ? room : winter);
+      if (inRoom) {
         const portal = room.portals[0];
         sign.position.copy(portal).setLength(portal.length() + SIGN_BEHIND_PORTAL);
         sign.rotation.y = facePlayer(portal);
@@ -79,7 +82,7 @@ export class PassthroughMode {
         sign.rotation.y = winterSign.rotationY;
       }
     };
-    if (this.active) this.applyLayout();
+    if (this.active) this.applyLayout(true);
   }
 
   public setEnabled(enabled: boolean): void {
@@ -99,7 +102,7 @@ export class PassthroughMode {
       this.propsGroup.visible = true;
       this.portalGroup.visible = false;
     }
-    this.applyLayout();
+    this.applyLayout(enabled);
   }
 
   public update(_dt: number, elapsed: number): void {

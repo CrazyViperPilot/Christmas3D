@@ -14,6 +14,7 @@ const HIDDEN_DEPTH = 4.5;
 const HOP_WIDTH = 2.45;
 /** On the snow the lowest ball is sunk in this far; a real floor does not give way. */
 const SNOW_SINK = 0.16;
+const ROOM_POPUP_FORWARD = 0.5;
 const COAL = 0x1d2330;
 const GOLD = 0xffd166;
 const HAT = 0x7b2cbf;
@@ -134,10 +135,11 @@ export class SnowmanBoss {
     this.moveOutOfHiding(this.riseProgress);
   }
 
-  /** Where texts about the boss pop up: around its chest. */
+  /** Where texts about the boss pop up: around its chest; in a room in front of it, so the sign hides nothing. */
   public getPopupPosition(target: THREE.Vector3): THREE.Vector3 {
     target.copy(this.group.position);
     target.y += 2.5 * this.layout.bossScale;
+    if (this.layout.portals.length > 0) target.z += ROOM_POPUP_FORWARD;
     return target;
   }
 

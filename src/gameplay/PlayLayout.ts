@@ -9,6 +9,16 @@ export interface FloorArea {
   maxZ: number;
 }
 
+/** Where fireworks burst. */
+export interface FireworkZone {
+  min: THREE.Vector3;
+  max: THREE.Vector3;
+  /** Share of the usual spark speed. */
+  strength: number;
+  /** Bursts going off together. */
+  bursts: number;
+}
+
 /** Where goblins, boss and sleigh have room to play. Positions are in meters, the player stands at (0, 0, 0). */
 export interface PlayLayout {
   /** Runners cross from -laneHalfWidth to +laneHalfWidth. */
@@ -19,6 +29,7 @@ export interface PlayLayout {
   hidingSpots: THREE.Vector3[];
   /** Peekers are gone once they are this far away from the player. */
   escapeRadius: number;
+  /** Size of goblins, and with them of their gifts, of sparks and of score popups. */
   goblinScale: number;
   /** Runners and sledders travel between these portals; if empty, they come from the edge of the lane. */
   portals: THREE.Vector3[];
@@ -28,6 +39,7 @@ export interface PlayLayout {
   sleighScale: number;
   /** Dropped gifts come to rest in here; null = wherever they fall. */
   giftArea: FloorArea | null;
+  fireworks: FireworkZone;
 }
 
 /** The wide snowy clearing. */
@@ -46,6 +58,12 @@ export function createWinterLayout(hidingSpots: THREE.Vector3[]): PlayLayout {
     sleighPosition: new THREE.Vector3(x, y, z),
     sleighScale: 1,
     giftArea: null,
+    fireworks: {
+      min: new THREE.Vector3(-7, 6.5, -17),
+      max: new THREE.Vector3(7, 11, -11),
+      strength: 1,
+      bursts: 1,
+    },
   };
 }
 
@@ -68,7 +86,25 @@ export function createRoomLayout(): PlayLayout {
     bossScale: 0.4,
     sleighPosition: new THREE.Vector3(1.3, 0, -1.2),
     sleighScale: 0.45,
-    // In front of the child, but neither at its feet nor below the sleigh
-    giftArea: { minX: -1.5, maxX: 0.5, minZ: -2.1, maxZ: -1.1 },
+    // In front of the child, but not at its feet, below the sleigh or in the snow of a portal
+    giftArea: { minX: -1.05, maxX: 0.5, minZ: -1.55, maxZ: -0.95 },
+    // Below the ceiling and behind the result panel, so sparks neither hide it nor reach the eyes
+    fireworks: {
+      min: new THREE.Vector3(-0.9, 2.1, -2.6),
+      max: new THREE.Vector3(0.9, 2.45, -2.3),
+      strength: 0.8,
+      bursts: 2,
+    },
+  };
+}
+
+/** The same layout, but nobody walks through the portal in which the boss stands. */
+export function withoutBossPortal(layout: PlayLayout): PlayLayout {
+  if (layout.portals.length === 0) return layout;
+  const isFree = (spot: THREE.Vector3): boolean => spot.distanceTo(layout.bossPosition) > 1;
+  return {
+    ...layout,
+    portals: layout.portals.filter(isFree),
+    hidingSpots: layout.hidingSpots.filter(isFree),
   };
 }

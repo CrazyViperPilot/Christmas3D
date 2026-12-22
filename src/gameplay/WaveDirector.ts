@@ -7,6 +7,7 @@ import type { RoundResult } from '../core/types';
 import { GiftManager } from './Gift';
 import { GoblinKind, GoblinManager } from './Goblin';
 import { ParticleBurstPool } from './ParticleBurstPool';
+import { createWinterLayout, type PlayLayout } from './PlayLayout';
 import { ScoreManager } from './ScoreManager';
 import { SnowmanBoss } from './SnowmanBoss';
 import { StarLasso } from './StarLasso';
@@ -18,6 +19,8 @@ const PHASE_1_DURATION = 50; // seconds
 const PHASE_2_DURATION = 55; // seconds
 const PHASE_3_MAX_DURATION = 65; // seconds for boss finale
 const TOTAL_ROUND_DURATION = PHASE_1_DURATION + PHASE_2_DURATION + PHASE_3_MAX_DURATION;
+/** The slowest goblin is gone after this time (s), so none still walks where the boss appears. */
+const BOSS_ANNOUNCE_DURATION = 18;
 const MEGA_GIFT_GRACE_DURATION = 14; // seconds to rescue the Mega-Gift after the boss
 const MEGA_GIFT_LANDING_DURATION = 2; // extra seconds for a Mega-Gift already on its way
 
@@ -50,6 +53,7 @@ export class WaveDirector {
   // Aurora fireworks show after round completion
   private fireworksRemaining = 0;
   private fireworkNextBurst = 0;
+  private fireworks = createWinterLayout([]).fireworks;
 
   private onRoundFinished?: (result: RoundResult) => void;
 
@@ -94,6 +98,10 @@ export class WaveDirector {
     this.onRoundFinished = cb;
   }
 
+  public setLayout(layout: PlayLayout): void {
+    this.fireworks = layout.fireworks;
+  }
+
   public setDifficulty(difficulty: DifficultyId): void {
     this.difficulty = difficulty;
     this.goblins.setDifficulty(difficulty);
@@ -132,6 +140,7 @@ export class WaveDirector {
     this.fireworksRemaining = 0;
 
     this.goblins.clearAll();
+    this.goblins.setBossExpected(false);
     this.gifts.clearAll();
     this.boss.reset();
     this.lasso.resetCounters();
@@ -181,6 +190,9 @@ export class WaveDirector {
       this.enterPhase(3);
     }
 
+    this.goblins.setBossExpected(
+      this.roundElapsed >= PHASE_1_DURATION + PHASE_2_DURATION - BOSS_ANNOUNCE_DURATION
+    );
     // Spawn goblins tailored to the active phase & difficulty
     this.updateGoblinSpawning(dt);
 
@@ -291,12 +303,15 @@ export class WaveDirector {
 
     if (this.fireworkNextBurst <= 0) {
       this.fireworkNextBurst = 0.42 + Math.random() * 0.28;
-      const burstPos = new THREE.Vector3(
-        (Math.random() - 0.5) * 14,
-        6.5 + Math.random() * 4.5,
-        -11 - Math.random() * 6
-      );
-      this.particles.burst(burstPos, Math.random() < 0.5 ? 'turbo' : 'gold', 24);
+      const { min, max, strength, bursts } = this.fireworks;
+      for (let i = 0; i < bursts; i++) {
+        const burstPos = new THREE.Vector3(
+          THREE.MathUtils.lerp(min.x, max.x, Math.random()),
+          THREE.MathUtils.lerp(min.y, max.y, Math.random()),
+          THREE.MathUtils.lerp(max.z, min.z, Math.random())
+        );
+        this.particles.burst(burstPos, Math.random() < 0.5 ? 'turbo' : 'gold', 24, strength);
+      }
       this.sleigh.pulseCelebrate();
     }
   }

@@ -4,6 +4,8 @@ import { DIFFICULTIES, type DifficultyId } from '../src/core/Config';
 import type { Gift } from '../src/gameplay/Gift';
 import { createPath, type GoblinKind, type PathSample } from '../src/gameplay/goblinPaths';
 import { createRoomLayout, createWinterLayout, type PlayLayout } from '../src/gameplay/PlayLayout';
+import { ParticleBurstPool } from '../src/gameplay/ParticleBurstPool';
+import { ScorePopupPool } from '../src/gameplay/ScorePopupPool';
 import type { AimTarget } from '../src/gameplay/SnowballLauncher';
 import { PassthroughMode } from '../src/world/PassthroughMode';
 import { createRound, type RoundHarness } from './helpers/round';
@@ -14,6 +16,8 @@ const KINDS: GoblinKind[] = [...CROSSING, 'peeker'];
 const LEVELS: DifficultyId[] = ['snowflake', 'pro'];
 
 const room = createRoomLayout();
+/** Snow in front of a portal: 1.32 m at full size. */
+const SNOW_BASE_RADIUS = 1.32 * room.goblinScale;
 const winter = createWinterLayout([new THREE.Vector3(-5.8, 0, -5.2)]);
 
 function walk(kind: GoblinKind, level: DifficultyId, layout: PlayLayout = room): PathSample[] {
@@ -34,7 +38,8 @@ function nearestPortal(position: THREE.Vector3): { index: number; distance: numb
 }
 
 function enterRoom(round: RoundHarness, layout: PlayLayout = room): void {
-  for (const target of [round.goblins, round.gifts, round.boss, round.sleigh]) target.setLayout(layout);
+  const targets = [round.goblins, round.gifts, round.boss, round.sleigh, round.director, round.particles];
+  for (const target of targets) target.setLayout(layout);
 }
 
 const bossTarget = (round: RoundHarness): AimTarget =>
@@ -151,10 +156,13 @@ describe('Kobolde im Raum', () => {
 describe('Geschenke im Raum', () => {
   const inReach = (gift: Gift): void => {
     const { x, z } = gift.group.position;
-    expect(x).toBeGreaterThanOrEqual(-1.6);
+    expect(x).toBeGreaterThanOrEqual(-1.2);
     expect(x).toBeLessThanOrEqual(0.6);
-    expect(z).toBeGreaterThanOrEqual(-2.2);
-    expect(z).toBeLessThanOrEqual(-1);
+    expect(z).toBeGreaterThanOrEqual(-1.7);
+    expect(z).toBeLessThanOrEqual(-0.8);
+    for (const portal of room.portals) {
+      expect(Math.hypot(x - portal.x, z - portal.z)).toBeGreaterThan(SNOW_BASE_RADIUS);
+    }
   };
 
   it('landen in Reichweite, nie unter dem Schlitten', () => {
@@ -190,6 +198,30 @@ describe('Geschenke im Raum', () => {
       expect(gift.state).toBe('resting');
       inReach(gift);
     }
+  });
+
+  it('die Landefläche liegt nicht im Schnee vor den Portalen', () => {
+    const area = room.giftArea!;
+    for (const portal of room.portals) {
+      const x = THREE.MathUtils.clamp(portal.x, area.minX, area.maxX);
+      const z = THREE.MathUtils.clamp(portal.z, area.minZ, area.maxZ);
+      expect(Math.hypot(x - portal.x, z - portal.z)).toBeGreaterThan(SNOW_BASE_RADIUS + 0.15);
+    }
+  });
+
+  it('verschwinden nicht, nur weil das Lasso sie lange gehalten hat', () => {
+    const round = createRound();
+    const gift = round.gifts.spawnDroppedGift('normal', { boxColor: 1, ribbonColor: 2 }, new THREE.Vector3(0, 1, -4));
+    round.step(20);
+    round.pressLasso();
+    expect(gift.state).toBe('grabbed');
+    round.step(30);
+    round.lasso.releaseGrabbedWithoutSaving();
+    round.step(15);
+    expect(gift.state).toBe('resting');
+    expect(round.gifts.getActiveCount()).toBe(1);
+    round.step(10);
+    expect(round.gifts.getActiveCount()).toBe(0);
   });
 
   it('fliegen auf der Winterlichtung wie gewohnt', () => {
@@ -255,6 +287,145 @@ describe('Schneemann im Raum', () => {
   });
 });
 
+it('ein Moduswechsel stellt auch einen schon aktiven Schneemann um', () => {
+  const round = createRound();
+  round.boss.spawn('snowflake');
+  round.step(3);
+  const { group } = round.boss;
+  const target = bossTarget(round);
+
+  enterRoom(round);
+  expect([group.scale.x, target.hitRadius]).toEqual([0.4, expect.closeTo(0.54)]);
+  expect(group.position.z).toBe(-3);
+  round.step(STEP);
+  expect(Math.abs(group.position.x)).toBeLessThanOrEqual(1);
+  expect(new THREE.Box3().setFromObject(group).min.y).toBeGreaterThan(-0.02);
+
+  enterRoom(round, winter);
+  expect([group.scale.x, target.hitRadius]).toEqual([1, 1.35]);
+  expect(group.position.toArray()).toEqual([0, 0, -8.8]);
+  round.step(STEP);
+  expect(group.position.z).toBe(-8.8);
+});
+
+describe('mittleres Portal gehört dem Schneemann', () => {
+  /** Runs through a round without hitting anything and reports goblins at the middle portal. */
+  function goblinsAtBossPortal(layout: PlayLayout): { early: number; withBoss: number } {
+    const round = createRound();
+    enterRoom(round, layout);
+    round.director.startNewRound();
+    const seen = { early: 0, withBoss: 0 };
+    const middle = room.portals[1];
+    while (round.director.isRunning()) {
+      round.step(STEP);
+      const near = round.goblins.group.children.some((g) => g.position.distanceTo(middle) < 0.25);
+      if (near && round.boss.isActive()) seen.withBoss++;
+      else if (near) seen.early++;
+    }
+    return seen;
+  }
+
+  it('Kobolde meiden es, solange er da ist, und nutzen es sonst', () => {
+    for (let i = 0; i < 5; i++) {
+      const seen = goblinsAtBossPortal(room);
+      expect(seen.early).toBeGreaterThan(0);
+      expect(seen.withBoss).toBe(0);
+    }
+  });
+});
+
+describe('Belohnungen im Raum', () => {
+  /** All sparks that fly right after a call, relative to nothing: world positions. */
+  function sparks(scene: THREE.Scene): THREE.Vector3[] {
+    const mesh = scene.children.find((c) => c instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    return Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, matrix);
+      return new THREE.Vector3().setFromMatrixPosition(matrix);
+    });
+  }
+
+  it('Funken bleiben nah am Treffer', () => {
+    const scene = new THREE.Scene();
+    const particles = new ParticleBurstPool(scene);
+    const reach = (layout: PlayLayout): number => {
+      particles.setLayout(layout);
+      let farthest = 0;
+      particles.burst(new THREE.Vector3(), 'gold', 100);
+      for (let i = 0; i < 20; i++) {
+        particles.update(STEP);
+        for (const p of sparks(scene)) farthest = Math.max(farthest, p.length());
+      }
+      return farthest;
+    };
+    const wide = reach(winter);
+    const small = reach(room);
+    expect(wide).toBeGreaterThan(1.5);
+    expect(small).toBeLessThan(wide * 0.75);
+    expect(small).toBeGreaterThan(0.6);
+  });
+
+  it('Punktetexte sind kleiner und danach wieder wie vorher', () => {
+    const scene = new THREE.Scene();
+    const popups = new ScorePopupPool(scene);
+    const spawn = (layout: PlayLayout): number[] => {
+      popups.setLayout(layout);
+      popups.spawn(new THREE.Vector3(), '+100');
+      const sprite = scene.children.find((c) => c.visible) as THREE.Sprite;
+      const result = [sprite.scale.x, sprite.position.y];
+      popups.update(1);
+      return result;
+    };
+    const before = spawn(winter);
+    expect(before).toEqual([1.35, 0.45]);
+    expect(spawn(room)).toEqual([expect.closeTo(0.81), expect.closeTo(0.27)]);
+    expect(spawn(winter)).toEqual(before);
+  });
+
+  it.each([
+    ['Raum', room],
+    ['Winterlichtung', winter],
+  ] as const)('Feuerwerk am richtigen Platz (%s)', (_, layout) => {
+    const round = createRound();
+    enterRoom(round, layout);
+    const burst = vi.spyOn(ParticleBurstPool.prototype, 'burst');
+    round.director.startNewRound();
+    round.director.skipToBoss();
+    round.step(3);
+    round.hitBoss(9);
+    burst.mockClear();
+    const scene = round.boss.group.parent as THREE.Scene;
+    const eyes = new THREE.Vector3(0, 1.2, 0);
+    const places: THREE.Vector3[] = [];
+    let nearestSpark = Infinity;
+    for (let i = 0; i < 60; i++) {
+      round.goblins.clearAll();
+      round.gifts.clearAll();
+      round.step(STEP);
+      for (const spark of sparks(scene)) nearestSpark = Math.min(nearestSpark, spark.distanceTo(eyes));
+    }
+    for (const [position, , count] of burst.mock.calls) if (count === 24) places.push(position.clone());
+    burst.mockRestore();
+
+    expect(places.length).toBeGreaterThan(3);
+    for (const place of places) {
+      if (layout === winter) {
+        expect(Math.abs(place.x)).toBeLessThanOrEqual(7);
+        expect(place.y).toBeGreaterThanOrEqual(6.5);
+        expect(place.y).toBeLessThanOrEqual(11);
+        expect(place.z).toBeGreaterThanOrEqual(-17);
+        expect(place.z).toBeLessThanOrEqual(-11);
+      } else {
+        expect(place.distanceTo(eyes)).toBeGreaterThanOrEqual(2);
+        expect(place.distanceTo(eyes)).toBeLessThanOrEqual(3.05);
+        expect(place.y).toBeGreaterThanOrEqual(2);
+        expect(place.y).toBeLessThanOrEqual(2.5);
+      }
+    }
+    expect(nearestSpark).toBeGreaterThan(1);
+  });
+});
+
 it('eine ganze Runde lässt sich im Raum gewinnen', () => {
   const round = createRound();
   enterRoom(round);
@@ -305,6 +476,17 @@ describe('Wohnzimmer-Modus schaltet um', () => {
     const goblin = round.goblins.spawnGoblin('runner');
     round.step(1);
     expect(goblin.group.scale.x).toBe(0.6);
+  });
+
+  it('ein zweiter Aufruf baut keine doppelten Portale und vergisst den Winterplatz nicht', () => {
+    const { round, sign, mode } = createMode();
+    mode.setEnabled(true);
+    mode.setLayoutTargets({ winter, room, targets: [round.sleigh], sign });
+    expect(mode.portalGroup.children.filter((c) => c.name === 'SnowPortal').length).toBe(3);
+    expect(round.sleigh.group.scale.x).toBe(0.45);
+    mode.setEnabled(false);
+    expect(sign.position.toArray()).toEqual([-2.15, 0, -3.7]);
+    expect(round.sleigh.group.scale.x).toBe(1);
   });
 
   it('beim Verlassen ist alles wieder wie auf der Winterlichtung', () => {
