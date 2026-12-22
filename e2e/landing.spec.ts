@@ -67,3 +67,12 @@ test('mit Brille ist VR der Hauptknopf', async ({ page }) => {
   await expect(page.locator('#btn-vr')).toBeVisible();
   await expect(page.locator('#btn-desktop')).toHaveCSS('background-image', 'none');
 });
+
+test('nur mit Wohnzimmer-Modus bleibt der Browser-Knopf ein Nebenknopf', async ({ page }) => {
+  await openGame(page);
+  await page.locator('#btn-ar').evaluate((b: HTMLButtonElement) => (b.disabled = false));
+
+  await expect(page.locator('#btn-ar')).toBeVisible();
+  await expect(page.locator('#btn-vr')).toBeHidden();
+  await expect(page.locator('#btn-desktop')).toHaveCSS('background-image', 'none');
+});

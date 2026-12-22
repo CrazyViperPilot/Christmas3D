@@ -173,8 +173,7 @@ h1 {
   display: none;
 }
 
-.btn-primary,
-.actions:has(#btn-vr:disabled) #btn-desktop {
+.btn-primary {
   background: linear-gradient(135deg, #ff5964, #ff9f1c);
   color: #ffffff;
   box-shadow: 0 10px 24px rgba(255, 89, 100, 0.35);
@@ -190,6 +189,15 @@ h1 {
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-main);
   border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* Without any headset mode the browser button is the main one. Kept as its own rule:
+   a browser without :has drops the whole rule it appears in. */
+.actions:has(#btn-vr:disabled):has(#btn-ar:disabled) #btn-desktop {
+  background: linear-gradient(135deg, #ff5964, #ff9f1c);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 10px 24px rgba(255, 89, 100, 0.35);
 }
 
 .status-hint {
