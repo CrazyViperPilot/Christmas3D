@@ -4,6 +4,7 @@ import { EventBus } from '../core/EventBus';
 import { InputManager } from '../input/InputManager';
 import { Sleigh } from '../world/Sleigh';
 import { Gift, GiftManager } from './Gift';
+import { mergeParts } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
 
 const BEAM_SEGMENTS = 18;
@@ -462,24 +463,23 @@ export class StarLasso {
     shaft.position.set(0, 0.01, -0.11);
     parent.add(shaft);
 
-    // Decorative golden collar rings
-    for (const z of [-0.02, -0.11, -0.21]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.005, 6, 12), goldMat);
-      ring.position.set(0, 0.01, z);
-      parent.add(ring);
-    }
+    // Decorative golden collar rings, fused to save draw calls
+    const rings = [-0.02, -0.11, -0.21].map((z) => ({
+      geometry: new THREE.TorusGeometry(0.019, 0.005, 6, 12),
+      position: [0, 0.01, z] as [number, number, number],
+    }));
+    parent.add(new THREE.Mesh(mergeParts(rings), goldMat));
 
     // Spinning golden star finial at the wand tip
     const starTip = new THREE.Group();
     starTip.position.set(0, 0.01, -0.28);
     parent.add(starTip);
 
-    const coreStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), goldMat);
-    starTip.add(coreStar);
-
-    const crossStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), goldMat);
-    crossStar.rotation.set(Math.PI / 4, Math.PI / 4, 0);
-    starTip.add(crossStar);
+    const star = mergeParts([
+      { geometry: new THREE.OctahedronGeometry(0.048, 0) },
+      { geometry: new THREE.OctahedronGeometry(0.042, 0), rotation: [Math.PI / 4, Math.PI / 4, 0] },
+    ]);
+    starTip.add(new THREE.Mesh(star, goldMat));
 
     const halo = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), glowMat);
     starTip.add(halo);

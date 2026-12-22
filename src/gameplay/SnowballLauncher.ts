@@ -3,6 +3,7 @@ import { DIFFICULTIES, DifficultyId } from '../core/Config';
 import { EventBus } from '../core/EventBus';
 import { ObjectPool } from '../core/ObjectPool';
 import { InputManager } from '../input/InputManager';
+import { MeshPart, mergeParts } from './meshCache';
 import { ParticleBurstPool } from './ParticleBurstPool';
 
 export interface AimTarget {
@@ -370,48 +371,54 @@ export class SnowballLauncher {
     });
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.8 });
 
+    // Parts that never move against each other are fused per material, to save draw calls.
+    const addFused = (material: THREE.Material, parts: MeshPart[]): void => {
+      parent.add(new THREE.Mesh(mergeParts(parts), material));
+    };
+
     // Ergonomic grip
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.12, 10), woodMat);
-    grip.position.set(0, -0.055, 0.03);
-    grip.rotation.x = 0.32;
-    parent.add(grip);
+    addFused(woodMat, [
+      {
+        geometry: new THREE.CylinderGeometry(0.022, 0.026, 0.12, 10),
+        position: [0, -0.055, 0.03],
+        rotation: [0.32, 0, 0],
+      },
+    ]);
 
     // Candy-cane striped barrel (6 alternating rings along -Z)
-    for (let i = 0; i < 6; i++) {
-      const seg = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.036, 0.036, 0.052, 12),
-        i % 2 === 0 ? redMat : whiteMat
+    [redMat, whiteMat].forEach((material, stripe) => {
+      addFused(
+        material,
+        [0, 1, 2].map((ring) => ({
+          geometry: new THREE.CylinderGeometry(0.036, 0.036, 0.052, 12),
+          position: [0, 0.015, -0.01 - (ring * 2 + stripe) * 0.052],
+          rotation: [Math.PI / 2, 0, 0],
+        }))
       );
-      seg.rotation.x = Math.PI / 2;
-      seg.position.set(0, 0.015, -0.01 - i * 0.052);
-      parent.add(seg);
-    }
+    });
 
-    // Golden rear cap
-    const rearCap = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), goldMat);
-    rearCap.position.set(0, 0.015, 0.022);
-    parent.add(rearCap);
+    // Golden rear cap and the cute snowball hopper on top
+    addFused(goldMat, [
+      { geometry: new THREE.SphereGeometry(0.038, 10, 10), position: [0, 0.015, 0.022] },
+      { geometry: new THREE.CylinderGeometry(0.052, 0.026, 0.055, 12), position: [0, 0.068, -0.09] },
+    ]);
 
-    // Cute golden snowball hopper on top with tiny snowballs peeking out
-    const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.026, 0.055, 12), goldMat);
-    hopper.position.set(0, 0.068, -0.09);
-    parent.add(hopper);
-
+    // Tiny snowballs peeking out of the hopper
     const miniSnowMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0x99e8ff,
       emissiveIntensity: 0.35,
     });
-    const miniOffsets = [
-      [-0.016, 0.095, -0.088],
-      [0.016, 0.095, -0.088],
-      [0, 0.105, -0.102],
-    ];
-    for (const [x, y, z] of miniOffsets) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), miniSnowMat);
-      ball.position.set(x, y, z);
-      parent.add(ball);
-    }
+    addFused(
+      miniSnowMat,
+      (
+        [
+          [-0.016, 0.095, -0.088],
+          [0.016, 0.095, -0.088],
+          [0, 0.105, -0.102],
+        ] as const
+      ).map(([x, y, z]) => ({ geometry: new THREE.SphereGeometry(0.02, 8, 8), position: [x, y, z] }))
+    );
 
     // Glowing icy-mint muzzle crystal ring
     const muzzleRingMat = new THREE.MeshStandardMaterial({
