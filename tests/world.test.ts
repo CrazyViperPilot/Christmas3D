@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { mergeStaticMeshes } from '../src/world/mergeStatic';
 import { WorldProps } from '../src/world/Props';
 import { Sleigh } from '../src/world/Sleigh';
 import { WinterWorld } from '../src/world/WinterWorld';
@@ -100,12 +101,46 @@ describe('Polarlicht', () => {
     expect(strength()).toBeCloseTo(calm);
   });
 
+  it('verlängert sich beim zweiten celebrate(), ohne heller als doppelt zu werden', () => {
+    let now = run(1, 50);
+    const calm = strength();
+    const levels: number[] = [];
+    const record = (): void => void levels.push(strength());
+    world.celebrate();
+    now = run(4, now, record);
+    world.celebrate();
+    now = run(7.9, now, record);
+    // From the end of the swelling until 12 s after the first call
+    expect(Math.min(...levels.slice(10))).toBeCloseTo(calm * 2);
+    expect(Math.max(...levels)).toBeCloseTo(calm * 2);
+    run(3, now);
+    expect(strength()).toBeCloseTo(calm);
+  });
+
   it('schwillt weich an statt zu blitzen', () => {
     const now = run(1, 50);
     const calm = strength();
     world.celebrate();
     run(0.05, now);
     expect(strength()).toBeLessThan(calm * 1.25);
+  });
+});
+
+describe('mergeStaticMeshes', () => {
+  it('verschmilzt nur Teile mit gleicher Oberfläche', () => {
+    const count = (a: THREE.MeshStandardMaterialParameters, b: THREE.MeshStandardMaterialParameters): number => {
+      const source = new THREE.Group();
+      for (const params of [a, b]) {
+        source.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(params)));
+      }
+      return mergeStaticMeshes(source).length;
+    };
+    expect(count({ color: 0xff0000 }, { color: 0x00ff00 })).toBe(1);
+    expect(count({}, { emissive: 0xff0000 })).toBe(2);
+    expect(count({ emissive: 0xff0000 }, { emissive: 0xff0000, emissiveIntensity: 2 })).toBe(2);
+    expect(count({}, { transparent: true })).toBe(2);
+    expect(count({ transparent: true, opacity: 0.5 }, { transparent: true })).toBe(2);
+    expect(count({}, { side: THREE.DoubleSide })).toBe(2);
   });
 });
 
@@ -122,8 +157,9 @@ describe('Deko', () => {
         for (let i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
           const inLane = v.y > 0.05 && v.y < 1.6 && v.z < -5 && v.z > -10;
-          const underTree = Math.hypot(v.x + 3.6, v.z + 8) < 1.9;
-          if (inLane && !underTree) blocking++;
+          // Paths this close to the trunk (radius 0.38) cut through the tree anyway
+          const atTrunk = Math.hypot(v.x + 3.6, v.z + 8) < 1.05;
+          if (inLane && !atTrunk) blocking++;
         }
       }
     }

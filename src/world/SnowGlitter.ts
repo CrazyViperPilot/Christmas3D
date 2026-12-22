@@ -41,10 +41,14 @@ export class SnowGlitter {
     this.time.value = elapsed;
   }
 
-  /** The stock point material keeps size and fog right in VR; only the sparkle is added. */
+  /**
+   * Extends the stock point material, which already handles fog and shrinking with distance.
+   * It scales points by the height of the drawing buffer (in VR: of one eye) but ignores the
+   * field of view, so `size` is not exact metres and has to be judged by eye.
+   */
   private buildMaterial(): THREE.PointsMaterial {
     const material = new THREE.PointsMaterial({
-      size: 0.17,
+      size: 0.19,
       vertexColors: true,
       transparent: true,
       depthWrite: false,

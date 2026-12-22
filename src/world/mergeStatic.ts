@@ -7,9 +7,18 @@ type PlainMesh = THREE.Mesh<THREE.BufferGeometry, PlainMaterial>;
 /** Meshes with the same key look the same apart from their colour, so they can share one draw call. */
 function surfaceKey(mesh: PlainMesh): string {
   const mat = mesh.material;
-  const surface =
-    mat instanceof THREE.MeshStandardMaterial ? `${mat.roughness}/${mat.metalness}` : 'unlit';
-  return `${surface}/${mesh.castShadow}/${mesh.receiveShadow}`;
+  const lit =
+    mat instanceof THREE.MeshStandardMaterial
+      ? [mat.roughness, mat.metalness, mat.emissive.getHex(), mat.emissiveIntensity]
+      : ['unlit'];
+  return [
+    ...lit,
+    mat.transparent,
+    mat.opacity,
+    mat.side,
+    mesh.castShadow,
+    mesh.receiveShadow,
+  ].join('/');
 }
 
 /** Copies the geometry into the space of the merged group, with the material colour in its vertices. */
@@ -32,8 +41,8 @@ function bakeGeometry(mesh: PlainMesh): THREE.BufferGeometry {
  * Bakes all meshes below `source` into one mesh per kind of surface. Every separate mesh costs a
  * draw call (two with shadows), and the Quest 3 only has room for a few hundred per frame.
  *
- * Only for parts that never move, with plainly coloured, opaque materials (no textures, no glow)
- * and indexed geometries. `source` must be a detached group; lights in it are ignored.
+ * Only for parts that never move, with plainly coloured materials (no textures) and indexed
+ * geometries. `source` must be a detached group; lights in it are ignored.
  */
 export function mergeStaticMeshes(source: THREE.Object3D): THREE.Mesh[] {
   source.updateMatrixWorld(true);
