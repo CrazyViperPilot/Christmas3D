@@ -37,6 +37,11 @@ export function drawRoundedRect(
   ctx.closePath();
 }
 
+/** Slightly below the eyes is easiest on the neck; the limits keep the panel in reach and off the ground. */
+const PANEL_BELOW_EYES = 0.05;
+const MIN_PANEL_CENTER_Y = 1.0;
+const MAX_PANEL_CENTER_Y = 1.6;
+
 /**
  * Reusable 3D spatial Canvas-UI board for Meta Quest 3 WebXR & Desktop raycast clicks.
  * Only redraws the texture when state or hovered button changes (zero wasted GPU uploads).
@@ -149,6 +154,15 @@ export class VRPanel {
         this.redraw();
       }
     }
+  }
+
+  /** Call once when opening: a panel that follows the head would feel restless. */
+  public alignToEyeHeight(eyeY: number): void {
+    this.group.position.y = THREE.MathUtils.clamp(
+      eyeY - PANEL_BELOW_EYES,
+      MIN_PANEL_CENTER_Y,
+      MAX_PANEL_CENTER_Y
+    );
   }
 
   public getContext(): CanvasRenderingContext2D {

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 export type Handedness = 'right' | 'left';
 export type ControllerRole = 'launcher' | 'lasso';
 
+/** A on the right and X on the left controller (WebXR "xr-standard" mapping). */
+const PAUSE_BUTTON_INDEX = 4;
+
 interface HapticActuatorLike {
   pulse?: (value: number, duration: number) => Promise<boolean> | void;
 }
@@ -19,6 +22,7 @@ interface TrackedController {
   handedness: Handedness | null;
   triggerHeld: boolean;
   squeezeHeld: boolean;
+  pauseHeld: boolean;
   laserLine: THREE.Line;
   mittenGroup: THREE.Group;
 }
@@ -38,6 +42,9 @@ export interface XRControllerCallbacks {
  * - Safe haptic vibration pulses
  */
 export class XRControllers {
+  /** Called once per press of A or X, on either hand. */
+  public onPauseButton: (() => void) | null = null;
+
   private readonly controllers: TrackedController[] = [];
   private readonly callbacks: XRControllerCallbacks;
   private handedness: Handedness = 'right';
@@ -74,6 +81,7 @@ export class XRControllers {
         handedness: null,
         triggerHeld: false,
         squeezeHeld: false,
+        pauseHeld: false,
         laserLine,
         mittenGroup,
       };
@@ -83,6 +91,8 @@ export class XRControllers {
         tracked.inputSource = source;
         const hand = source?.handedness;
         tracked.handedness = hand === 'left' || hand === 'right' ? hand : null;
+        // A button already held while connecting is not a new press.
+        tracked.pauseHeld = this.isPausePressed(tracked);
         this.handleRolesChanged();
       });
 
@@ -164,6 +174,16 @@ export class XRControllers {
     return this.getRayPose(tracked);
   }
 
+  /** WebXR has no event for A and X, so this has to run every frame, also while the game is paused. */
+  public pollPauseButton(): void {
+    for (const tracked of this.controllers) {
+      const isPressed = this.isPausePressed(tracked);
+      const isNewPress = isPressed && !tracked.pauseHeld;
+      tracked.pauseHeld = isPressed;
+      if (isNewPress) this.onPauseButton?.();
+    }
+  }
+
   public pulseHaptic(role: ControllerRole, intensity: number, durationMs: number): void {
     const tracked = this.findTrackedByRole(role);
     const gamepad = tracked?.inputSource?.gamepad as unknown as GamepadWithHaptics | undefined;
@@ -175,6 +195,10 @@ export class XRControllers {
         // Ignore browsers without haptic support
       }
     }
+  }
+
+  private isPausePressed(tracked: TrackedController): boolean {
+    return tracked.inputSource?.gamepad?.buttons?.[PAUSE_BUTTON_INDEX]?.pressed ?? false;
   }
 
   private getRoleForController(tracked: TrackedController): ControllerRole {
